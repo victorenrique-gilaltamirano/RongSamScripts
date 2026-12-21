@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tangential Conical Layer Calculator</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0f172a;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 4px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #475569;
+    }
+    .mono-font {
+      font-family: 'JetBrains Mono', 'Fira Code', 'Courier New', Courier, monospace;
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 font-sans antialiased min-h-screen flex flex-col">
+
+  <!-- HEADER -->
+  <header class="bg-slate-900 border-b border-slate-800 px-4 py-3 sticky top-0 z-50">
+    <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-lg bg-cyan-500/20 border border-cyan-500/40 flex items-center justify-center text-cyan-400 font-bold text-lg">
+          Ø
+        </div>
+        <div>
+          <h1 class="text-lg font-bold text-slate-100 tracking-wide flex items-center gap-2">
+            Tangential Conical CNC Layer Calculator
+            <span class="text-xs bg-cyan-500/10 text-cyan-400 border border-cyan-500/30 px-2 py-0.5 rounded-full font-mono">Pencil Sharpener Tangent</span>
+          </h1>
+          <p class="text-xs text-slate-400">Layer-by-layer center offsets and cutter path diameters</p>
+        </div>
+      </div>
+
+      <button id="btnRecalculate" class="bg-cyan-600 hover:bg-cyan-500 text-white font-semibold px-4 py-1.5 rounded-lg shadow-lg shadow-cyan-600/30 transition flex items-center gap-1.5 text-xs">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+        Recalculate
+      </button>
+    </div>
+  </header>
+
+  <!-- MAIN APPLICATION CONTENT -->
+  <main class="flex-1 max-w-7xl w-full mx-auto p-3 sm:p-4 grid grid-cols-1 lg:grid-cols-12 gap-4">
+
+    <!-- INPUT PARAMETERS PANEL (4 cols) -->
+    <section class="lg:col-span-4 bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-col gap-4 shadow-xl">
+      
+      <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+        <h2 class="font-semibold text-slate-200 text-xs tracking-wider uppercase flex items-center gap-2">
+          <svg class="w-4 h-4 text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"/></svg>
+          Input Parameters
+        </h2>
+        <span class="text-xs text-slate-500">All in mm</span>
+      </div>
+
+      <div class="space-y-3">
+        <!-- Tool Diameter -->
+        <div class="grid grid-cols-2 gap-2 items-center bg-slate-950/60 p-2.5 rounded-lg border border-slate-800">
+          <label for="inpToolDia" class="text-xs text-slate-300 font-medium">Tool Diameter</label>
+          <div class="relative">
+            <input type="number" id="inpToolDia" value="3.175" step="0.001" min="0.0" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1 text-xs text-slate-100 focus:border-cyan-500 focus:outline-none pr-8 font-mono">
+            <span class="absolute right-2 top-1 text-xs text-slate-500">mm</span>
+          </div>
+        </div>
+
+        <!-- Start Diameter Z=0 -->
+        <div class="grid grid-cols-2 gap-2 items-center bg-slate-950/60 p-2.5 rounded-lg border border-slate-800">
+          <label for="inpStartDia" class="text-xs text-slate-300 font-medium">Start Dia (Z=0)</label>
+          <div class="relative">
+            <input type="number" id="inpStartDia" value="20.00" step="0.1" min="0.1" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1 text-xs text-slate-100 focus:border-cyan-500 focus:outline-none pr-8 font-mono">
+            <span class="absolute right-2 top-1 text-xs text-slate-500">mm</span>
+          </div>
+        </div>
+
+        <!-- End Diameter Z=-Depth -->
+        <div class="grid grid-cols-2 gap-2 items-center bg-slate-950/60 p-2.5 rounded-lg border border-slate-800">
+          <label for="inpEndDia" class="text-xs text-slate-300 font-medium">End Dia (Z=-Depth)</label>
+          <div class="relative">
+            <input type="number" id="inpEndDia" value="5.00" step="0.1" min="0.0" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1 text-xs text-slate-100 focus:border-cyan-500 focus:outline-none pr-8 font-mono">
+            <span class="absolute right-2 top-1 text-xs text-slate-500">mm</span>
+          </div>
+        </div>
+
+        <!-- Total Cone Depth -->
+        <div class="grid grid-cols-2 gap-2 items-center bg-slate-950/60 p-2.5 rounded-lg border border-slate-800">
+          <label for="inpDepth" class="text-xs text-slate-300 font-medium">Total Cone Depth</label>
+          <div class="relative">
+            <input type="number" id="inpDepth" value="10.00" step="0.1" min="0.1" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1 text-xs text-slate-100 focus:border-cyan-500 focus:outline-none pr-8 font-mono">
+            <span class="absolute right-2 top-1 text-xs text-slate-500">mm</span>
+          </div>
+        </div>
+
+        <!-- Z Step Increment -->
+        <div class="grid grid-cols-2 gap-2 items-center bg-slate-950/60 p-2.5 rounded-lg border border-slate-800">
+          <label for="inpStepZ" class="text-xs text-slate-300 font-medium">Z Step Increment</label>
+          <div class="relative">
+            <input type="number" id="inpStepZ" value="0.50" step="0.05" min="0.01" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1 text-xs text-slate-100 focus:border-cyan-500 focus:outline-none pr-8 font-mono">
+            <span class="absolute right-2 top-1 text-xs text-slate-500">mm</span>
+          </div>
+        </div>
+
+        <!-- Tangent Alignment Side -->
+        <div class="bg-slate-950/60 p-2.5 rounded-lg border border-slate-800 space-y-1.5">
+          <label for="selTangentSide" class="text-xs text-slate-300 font-medium block">Tangent Alignment Side</label>
+          <select id="selTangentSide" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs text-slate-100 focus:border-cyan-500 focus:outline-none font-mono">
+            <option value="right" selected>Right (+X Side)</option>
+            <option value="left">Left (-X Side)</option>
+            <option value="top">Top (+Y Side)</option>
+            <option value="bottom">Bottom (-Y Side)</option>
+          </select>
+          <p class="text-[11px] text-slate-400 italic">All layers remain tangent to this outer wall.</p>
+        </div>
+      </div>
+
+      <!-- Quick Summary Stats -->
+      <div class="bg-slate-950 p-3 rounded-lg border border-slate-800 mt-auto text-xs space-y-1 font-mono">
+        <div class="flex justify-between text-slate-400">
+          <span>Total Layers:</span>
+          <strong id="statLayerCount" class="text-cyan-400">0</strong>
+        </div>
+        <div class="flex justify-between text-slate-400">
+          <span>Conical Taper Angle:</span>
+          <strong id="statTaperAngle" class="text-emerald-400">0.0°</strong>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- RIGHT DISPLAY AREA: 2D BLUEPRINTS & OUTPUT DATA (8 cols) -->
+    <section class="lg:col-span-8 flex flex-col gap-4">
+
+      <!-- 2D BLUEPRINT VIEWERS -->
+      <div class="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden shadow-xl flex flex-col">
+        <div class="bg-slate-950 px-4 py-2 border-b border-slate-800 flex items-center justify-between">
+          <span class="text-xs font-semibold text-slate-300 uppercase tracking-wider flex items-center gap-2">
+            <svg class="w-4 h-4 text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 5a1 1 0 011-1h14a1 1 0 011 1v2a1 1 0 01-1 1H5a1 1 0 01-1-1V5zM4 13a1 1 0 011-1h6a1 1 0 011 1v6a1 1 0 01-1 1H5a1 1 0 01-1-1v-6zM16 13a1 1 0 011-1h2a1 1 0 011 1v6a1 1 0 01-1 1h-2a1 1 0 01-1-1v-6z"/></svg>
+            2D Blueprint Visualizer
+          </span>
+          <span class="text-[11px] text-slate-400 font-mono">Hover rows to highlight layer</span>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 p-3 bg-slate-950">
+          <!-- TOP VIEW CANVAS -->
+          <div class="bg-slate-900 border border-slate-800 rounded p-2 flex flex-col">
+            <div class="flex justify-between items-center text-[11px] font-semibold text-slate-400 mb-1 border-b border-slate-800/80 pb-1">
+              <span>TOP VIEW (Concentric Tangent Circles)</span>
+              <span class="text-cyan-400 font-mono text-[10px]">XY Plane</span>
+            </div>
+            <div class="flex-1 flex items-center justify-center min-h-[220px]">
+              <canvas id="cvsTop" class="w-full h-full block"></canvas>
+            </div>
+          </div>
+
+          <!-- SIDE CROSS SECTION CANVAS -->
+          <div class="bg-slate-900 border border-slate-800 rounded p-2 flex flex-col">
+            <div class="flex justify-between items-center text-[11px] font-semibold text-slate-400 mb-1 border-b border-slate-800/80 pb-1">
+              <span>SIDE ELEVATION (Pencil Sharpener Cut)</span>
+              <span class="text-emerald-400 font-mono text-[10px]">Z Profile</span>
+            </div>
+            <div class="flex-1 flex items-center justify-center min-h-[220px]">
+              <canvas id="cvsSide" class="w-full h-full block"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- OUTPUT LIST TEXTAREA & COPY PANEL -->
+      <div class="bg-slate-900 border border-slate-800 rounded-xl flex flex-col shadow-xl overflow-hidden flex-1">
+        
+        <div class="bg-slate-950 px-4 py-2.5 border-b border-slate-800 flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span class="text-xs font-semibold text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
+              <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+              Calculated Layer Output List
+            </span>
+            <span class="text-[10px] bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-2 py-0.5 rounded font-mono">Format: Z, Center XY, Cone Dia, Tool Path Dia</span>
+          </div>
+
+          <button id="btnCopy" class="bg-cyan-600 hover:bg-cyan-500 text-white font-medium text-xs px-3.5 py-1.5 rounded-lg transition flex items-center gap-1.5 shadow-md shadow-cyan-600/20">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"/></svg>
+            Copy List
+          </button>
+        </div>
+
+        <!-- TEXTAREA OUTPUT -->
+        <div class="p-3 bg-slate-950 flex-1 min-h-[220px] max-h-[300px] overflow-auto font-mono text-xs">
+          <textarea id="txtOutput" readonly spellcheck="false" class="w-full h-full bg-transparent resize-none border-0 focus:outline-none text-slate-200 leading-relaxed font-mono selection:bg-cyan-500/30 selection:text-cyan-200"></textarea>
+        </div>
+
+      </div>
+
+    </section>
+
+  </main>
+
+  <!-- TOAST NOTIFICATION -->
+  <div id="toast" class="fixed bottom-4 right-4 bg-cyan-600 text-white px-4 py-2.5 rounded-lg shadow-xl text-xs font-medium transform translate-y-10 opacity-0 transition-all duration-300 pointer-events-none flex items-center gap-2 z-50">
+    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+    <span id="toastMsg">List copied to clipboard!</span>
+  </div>
+
+  <script>
+    /**
+     * TANGENTIAL CONICAL LAYER CALCULATOR
+     * Calculates layer-by-layer center coordinates, cone diameters, and cutter path diameters with tool offsets.
+     */
+
+    const appState = {
+      toolDia: 3.175,
+      startDia: 20.0,
+      endDia: 5.0,
+      depth: 10.0,
+      stepZ: 0.5,
+      tangentSide: 'right',
+      
+      layers: [],
+      hoveredIndex: -1
+    };
+
+    const dom = {
+      inpToolDia: document.getElementById('inpToolDia'),
+      inpStartDia: document.getElementById('inpStartDia'),
+      inpEndDia: document.getElementById('inpEndDia'),
+      inpDepth: document.getElementById('inpDepth'),
+      inpStepZ: document.getElementById('inpStepZ'),
+      selTangentSide: document.getElementById('selTangentSide'),
+      btnRecalculate: document.getElementById('btnRecalculate'),
+      
+      statLayerCount: document.getElementById('statLayerCount'),
+      statTaperAngle: document.getElementById('statTaperAngle'),
+      
+      cvsTop: document.getElementById('cvsTop'),
+      cvsSide: document.getElementById('cvsSide'),
+      
+      txtOutput: document.getElementById('txtOutput'),
+      btnCopy: document.getElementById('btnCopy'),
+      toast: document.getElementById('toast'),
+      toastMsg: document.getElementById('toastMsg')
+    };
+
+    function runCalculation() {
+      // Read Inputs
+      appState.toolDia = Math.max(0.0, parseFloat(dom.inpToolDia.value) || 0.0);
+      appState.startDia = Math.max(0.1, parseFloat(dom.inpStartDia.value) || 20.0);
+      appState.endDia = Math.max(0.0, parseFloat(dom.inpEndDia.value) || 0.0);
+      appState.depth = Math.max(0.1, parseFloat(dom.inpDepth.value) || 10.0);
+      appState.stepZ = Math.max(0.01, parseFloat(dom.inpStepZ.value) || 0.5);
+      appState.tangentSide = dom.selTangentSide.value;
+
+      const R_start = appState.startDia / 2;
+      const R_end = appState.endDia / 2;
+      const layers = [];
+
+      const layerCount = Math.floor(appState.depth / appState.stepZ);
+
+      for (let i = 0; i <= layerCount; i++) {
+        let z = -(i * appState.stepZ);
+        if (Math.abs(z) > appState.depth) z = -appState.depth;
+
+        const currentDepth = Math.abs(z);
+        const depthRatio = currentDepth / appState.depth;
+
+        // Current cone diameter at depth Z
+        const coneDia = appState.startDia + depthRatio * (appState.endDia - appState.startDia);
+        const R_cone = coneDia / 2;
+
+        // Tangential Center Offset calculation relative to surface circle (0,0)
+        let X_center = 0.0;
+        let Y_center = 0.0;
+
+        if (appState.tangentSide === 'right') {
+          // Fixed edge at X = +R_start
+          X_center = R_start - R_cone;
+        } else if (appState.tangentSide === 'left') {
+          // Fixed edge at X = -R_start
+          X_center = -R_start + R_cone;
+        } else if (appState.tangentSide === 'top') {
+          // Fixed edge at Y = +R_start
+          Y_center = R_start - R_cone;
+        } else if (appState.tangentSide === 'bottom') {
+          // Fixed edge at Y = -R_start
+          Y_center = -R_start + R_cone;
+        }
+
+        // Cutter Path Trajectory Diameter considering Tool Offset
+        const toolpathDia = Math.max(0.0, coneDia - appState.toolDia);
+
+        layers.push({
+          layerNum: i + 1,
+          z: z,
+          xCenter: X_center,
+          yCenter: Y_center,
+          coneDia: coneDia,
+          toolpathDia: toolpathDia
+        });
+      }
+
+      appState.layers = layers;
+
+      // Calculate Half Taper Angle
+      const deltaR = Math.abs(R_start - R_end);
+      const angleRad = Math.atan2(deltaR, appState.depth);
+      const angleDeg = (angleRad * 180 / Math.PI).toFixed(1);
+
+      dom.statLayerCount.textContent = layers.length;
+      dom.statTaperAngle.textContent = `${angleDeg}°`;
+
+      // Render Text List
+      renderTextOutput();
+
+      // Render 2D Blueprints
+      draw2DTopView();
+      draw2DSideView();
+    }
+
+    function renderTextOutput() {
+      const fmt = (v) => v.toFixed(2);
+      
+      const lines = appState.layers.map((l) => {
+        return `Z${fmt(l.z)} | Center X${fmt(l.xCenter)} Y${fmt(l.yCenter)} | Cone Dia: ${fmt(l.coneDia)} mm | Cutter Path Dia: ${fmt(l.toolpathDia)} mm`;
+      });
+
+      dom.txtOutput.value = lines.join('\n');
+    }
+
+    // -------------------------------------------------------------
+    // 2D CANVAS DRAWING
+    // -------------------------------------------------------------
+
+    function draw2DTopView() {
+      const cvs = dom.cvsTop;
+      const ctx = cvs.getContext('2d');
+      const rect = cvs.parentElement.getBoundingClientRect();
+      const w = rect.width || 300;
+      const h = rect.height || 220;
+
+      cvs.width = w;
+      cvs.height = h;
+      ctx.clearRect(0, 0, w, h);
+
+      const R_start = appState.startDia / 2;
+      const maxDim = Math.max(appState.startDia, 10) * 1.35;
+      const scale = Math.min(w, h) / maxDim;
+      const cx = w / 2;
+      const cy = h / 2;
+
+      // Axis Crosshair
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0, cy); ctx.lineTo(w, cy);
+      ctx.moveTo(cx, 0); ctx.lineTo(cx, h);
+      ctx.stroke();
+
+      // Fixed Tangent Edge Line
+      ctx.strokeStyle = '#f59e0b'; // Amber
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      if (appState.tangentSide === 'right') {
+        const tx = cx + R_start * scale;
+        ctx.moveTo(tx, 0); ctx.lineTo(tx, h);
+      } else if (appState.tangentSide === 'left') {
+        const tx = cx - R_start * scale;
+        ctx.moveTo(tx, 0); ctx.lineTo(tx, h);
+      } else if (appState.tangentSide === 'top') {
+        const ty = cy - R_start * scale;
+        ctx.moveTo(0, ty); ctx.lineTo(w, ty);
+      } else if (appState.tangentSide === 'bottom') {
+        const ty = cy + R_start * scale;
+        ctx.moveTo(0, ty); ctx.lineTo(w, ty);
+      }
+      ctx.stroke();
+
+      // Draw Each Layer Circle
+      appState.layers.forEach((l, idx) => {
+        const rConePx = (l.coneDia / 2) * scale;
+        const rPathPx = (l.toolpathDia / 2) * scale;
+        const xPx = cx + l.xCenter * scale;
+        const yPx = cy - l.yCenter * scale;
+
+        const isHovered = (idx === appState.hoveredIndex);
+
+        // Draw Cone Profile Circle
+        ctx.strokeStyle = isHovered ? '#38bdf8' : 'rgba(148, 163, 184, 0.3)';
+        ctx.lineWidth = isHovered ? 2.5 : 1;
+        ctx.beginPath();
+        ctx.arc(xPx, yPx, rConePx, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Draw Cutter Path Circle (Dashed)
+        if (rPathPx > 0) {
+          ctx.strokeStyle = isHovered ? '#10b981' : 'rgba(16, 185, 129, 0.25)';
+          ctx.lineWidth = 1;
+          ctx.setLineDash([3, 3]);
+          ctx.beginPath();
+          ctx.arc(xPx, yPx, rPathPx, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+
+        // Draw Center Point
+        ctx.fillStyle = isHovered ? '#f43f5e' : '#06b6d4';
+        ctx.beginPath();
+        ctx.arc(xPx, yPx, isHovered ? 3.5 : 1.5, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    }
+
+    function draw2DSideView() {
+      const cvs = dom.cvsSide;
+      const ctx = cvs.getContext('2d');
+      const rect = cvs.parentElement.getBoundingClientRect();
+      const w = rect.width || 300;
+      const h = rect.height || 220;
+
+      cvs.width = w;
+      cvs.height = h;
+      ctx.clearRect(0, 0, w, h);
+
+      const R_start = appState.startDia / 2;
+      const R_end = appState.endDia / 2;
+      const maxDim = Math.max(appState.startDia, appState.depth * 1.2) * 1.35;
+      const scale = Math.min(w, h) / maxDim;
+
+      const cx = w / 2;
+      const topY = h * 0.18;
+      const depthPx = appState.depth * scale;
+
+      // Surface Line (Z=0)
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(10, topY); ctx.lineTo(w - 10, topY);
+      ctx.stroke();
+
+      let xLeftTop = cx - R_start * scale;
+      let xRightTop = cx + R_start * scale;
+      let xLeftBot = cx - R_start * scale;
+      let xRightBot = cx + R_start * scale;
+
+      if (appState.tangentSide === 'right') {
+        xRightBot = cx + R_start * scale;
+        xLeftBot = cx + (R_start - 2 * R_end) * scale;
+      } else if (appState.tangentSide === 'left') {
+        xLeftBot = cx - R_start * scale;
+        xRightBot = cx + (-R_start + 2 * R_end) * scale;
+      } else {
+        xLeftBot = cx - R_end * scale;
+        xRightBot = cx + R_end * scale;
+      }
+
+      // Draw Cone Cross Section Fill
+      ctx.fillStyle = 'rgba(6, 182, 212, 0.08)';
+      ctx.strokeStyle = '#06b6d4';
+      ctx.lineWidth = 2;
+
+      ctx.beginPath();
+      ctx.moveTo(xLeftTop, topY);
+      ctx.lineTo(xRightTop, topY);
+      ctx.lineTo(xRightBot, topY + depthPx);
+      ctx.lineTo(xLeftBot, topY + depthPx);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Highlight Vertical Straight Wall Edge
+      ctx.strokeStyle = '#f59e0b';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      if (appState.tangentSide === 'right') {
+        ctx.moveTo(xRightTop, topY); ctx.lineTo(xRightBot, topY + depthPx);
+      } else if (appState.tangentSide === 'left') {
+        ctx.moveTo(xLeftTop, topY); ctx.lineTo(xLeftBot, topY + depthPx);
+      }
+      ctx.stroke();
+
+      // Layer Depth Lines
+      appState.layers.forEach((l) => {
+        const yPx = topY + Math.abs(l.z) * scale;
+
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.2)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(cx - R_start * scale - 8, yPx);
+        ctx.lineTo(cx + R_start * scale + 8, yPx);
+        ctx.stroke();
+      });
+    }
+
+    // -------------------------------------------------------------
+    // HELPERS & EVENT LISTENERS
+    // -------------------------------------------------------------
+
+    function showToast(msg) {
+      dom.toastMsg.textContent = msg;
+      dom.toast.classList.remove('translate-y-10', 'opacity-0');
+      dom.toast.classList.add('translate-y-0', 'opacity-100');
+      setTimeout(() => {
+        dom.toast.classList.remove('translate-y-0', 'opacity-100');
+        dom.toast.classList.add('translate-y-10', 'opacity-0');
+      }, 2200);
+    }
+
+    function copyOutput() {
+      const text = dom.txtOutput.value;
+      if (!text) return;
+
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => {
+          showToast('Output list copied!');
+        }).catch(() => fallbackCopy(text));
+      } else {
+        fallbackCopy(text);
+      }
+    }
+
+    function fallbackCopy(text) {
+      dom.txtOutput.select();
+      document.execCommand('copy');
+      showToast('Output list copied!');
+    }
+
+    function bindEvents() {
+      const inputs = [
+        dom.inpToolDia, dom.inpStartDia, dom.inpEndDia,
+        dom.inpDepth, dom.inpStepZ, dom.selTangentSide
+      ];
+
+      inputs.forEach(el => el.addEventListener('input', runCalculation));
+      dom.btnRecalculate.addEventListener('click', runCalculation);
+      dom.btnCopy.addEventListener('click', copyOutput);
+
+      window.addEventListener('resize', () => {
+        draw2DTopView();
+        draw2DSideView();
+      });
+    }
+
+    window.onload = function() {
+      bindEvents();
+      runCalculation();
+    };
+
+  </script>
+</body>
+</html>
