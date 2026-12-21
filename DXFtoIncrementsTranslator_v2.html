@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DXF to CNC (with Tool Radius Offset)</title>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background: #f4f7f9; padding: 20px; display: flex; justify-content: center; color: #333;}
+        .container { background: white; padding: 30px; border-radius: 10px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); max-width: 950px; width: 100%; display: flex; gap: 30px; flex-wrap: wrap;}
+        h2 { margin-top: 0; color: #2c3e50; font-size: 20px;}
+        .controls { flex: 1; min-width: 320px; }
+        .preview-area { flex: 1; min-width: 380px; display: flex; flex-direction: column; align-items: center; }
+        .settings-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 15px; }
+        .settings-full { grid-column: span 2; }
+        label { font-weight: bold; font-size: 13px; display: block; margin-bottom: 5px; }
+        input, select { width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 5px; box-sizing: border-box; }
+        
+        textarea { width: 100%; height: 250px; margin-top: 15px; padding: 10px; font-family: monospace; border: 1px solid #ccc; border-radius: 5px; box-sizing: border-box; resize: vertical; font-size: 13px; background: #fafafa;}
+        button { width: 100%; padding: 10px; border: none; border-radius: 5px; cursor: pointer; font-size: 15px; margin-top: 10px; transition: 0.3s; font-weight: bold;}
+        .btn-copy { background-color: #17a2b8; color: white; }
+        .btn-copy:hover { background-color: #138496; }
+        
+        .file-upload { border: 2px dashed #007bff; padding: 20px; text-align: center; border-radius: 5px; margin-bottom: 20px; cursor: pointer; background: #f8fbff; display: block; transition: 0.3s;}
+        .file-upload:hover { background: #e9f2ff; border-color: #0056b3;}
+        canvas { border: 1px dashed #aaa; background-color: #fafafa; border-radius: 5px; margin-top: 10px; width: 100%; max-width: 450px; }
+        .legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 15px; font-size: 12px; margin-top: 10px; color: #555;}
+        .legend-item { display: flex; align-items: center; gap: 5px;}
+        .dot-start { width: 12px; height: 12px; background: #007bff; border-radius: 50%; border: 2px solid rgba(0, 123, 255, 0.3); background-clip: padding-box;}
+        .line-dxf { width: 20px; height: 2px; background: #999; border-bottom: 2px dashed #999; }
+        .line-tool { width: 20px; height: 3px; background: #2c3e50; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="controls">
+        <h2>DXF to Incremental CNC</h2>
+        
+        <label class="file-upload">
+            <input type="file" id="dxf-file" accept=".dxf" style="display:none;" onchange="processFile()">
+            <strong>Click here to upload your DXF file</strong><br>
+            <span id="file-name" style="font-size: 12px; color: #666;">No file chosen</span>
+        </label>
+
+        <div class="settings-grid">
+            <div>
+                <label for="tool-dia">Tool Diameter (mm):</label>
+                <input type="number" id="tool-dia" value="3.175" step="0.1" min="0" oninput="updateProcess()">
+            </div>
+            <div>
+                <label for="offset-mode">Offset Mode:</label>
+                <select id="offset-mode" onchange="updateProcess()">
+                    <option value="0">None (On Line)</option>
+                    <option value="1">Outside (Profile)</option>
+                    <option value="-1">Inside (Pocket)</option>
+                    <option value="2">Both (Double Pass)</option>
+                </select>
+            </div>
+            <div>
+                <label for="z-plunge">Z-Axis Plunge:</label>
+                <input type="number" id="z-plunge" value="-5.00" step="0.1" oninput="generateCommands()">
+            </div>
+            <div>
+                <label for="z-retract">Z-Axis Retract:</label>
+                <input type="number" id="z-retract" value="5.00" step="0.1" oninput="generateCommands()">
+            </div>
+            <div class="settings-full">
+                <label for="max-step">Diagonal Interpolation (Max Step):</label>
+                <input type="number" id="max-step" value="0.50" step="0.1" min="0.1" oninput="generateCommands()">
+            </div>
+        </div>
+        
+        <textarea id="output" placeholder="Your CNC commands will appear here..." readonly></textarea>
+        <button id="copy-btn" class="btn-copy" onclick="copyWithoutComments()">Copy to Clipboard</button>
+    </div>
+
+    <div class="preview-area">
+        <h2>Toolpath Preview</h2>
+        <canvas id="preview" width="450" height="450"></canvas>
+        <div class="legend">
+            <div class="legend-item"><div class="dot-start"></div><b>Start Point</b> (Zero Machine Here)</div>
+            <div class="legend-item"><div class="line-dxf"></div>Original DXF Shape</div>
+            <div class="legend-item"><div class="line-tool"></div>Generated Toolpath</div>
+        </div>
+    </div>
+</div>
+
+<script>
+    let basePoints = [];
+    let toolpaths = [];
+    let machineX = 0;
+    let machineY = 0;
+
+    function processFile() {
+        const fileInput = document.getElementById('dxf-file');
+        const file = fileInput.files[0];
+        if (file) {
+            document.getElementById('file-name').innerText = file.name;
+            const reader = new FileReader();
+            reader.onload = function(e) { 
+                parseDXF(e.target.result); 
+            };
+            reader.readAsText(file);
+        }
+    }
+
+    function parseDXF(content) {
+        const lines = content.split(/\r?\n/).map(l => l.trim());
+        basePoints = [];
+        let inVertex = false;
+        let tempX = null, tempY = null;
+
+        for (let i = 0; i < lines.length; i++) {
+            if (lines[i] === 'VERTEX') { inVertex = true; tempX = null; tempY = null; continue; }
+            if (inVertex) {
+                if (lines[i] === '10') { tempX = parseFloat(lines[i+1]); }
+                if (lines[i] === '20') { tempY = parseFloat(lines[i+1]); }
+                if (tempX !== null && tempY !== null) {
+                    basePoints.push({ x: tempX, y: tempY });
+                    inVertex = false; 
+                }
+            }
+        }
+
+        if (basePoints.length === 0) {
+            alert("No continuous paths found in this DXF.");
+            return;
+        }
+
+        updateProcess();
+    }
+
+    function updateProcess() {
+        if (basePoints.length === 0) return;
+        
+        const mode = parseInt(document.getElementById('offset-mode').value);
+        const radius = parseFloat(document.getElementById('tool-dia').value) / 2;
+
+        toolpaths = [];
+        if (mode === 0 || radius === 0) {
+            toolpaths.push([...basePoints]);
+        } else if (mode === 1) {
+            toolpaths.push(generateOffsetPath(basePoints, radius));
+        } else if (mode === -1) {
+            toolpaths.push(generateOffsetPath(basePoints, -radius));
+        } else if (mode === 2) {
+            toolpaths.push(generateOffsetPath(basePoints, radius));  // Outside
+            toolpaths.push(generateOffsetPath(basePoints, -radius)); // Inside
+        }
+
+        drawPreview();
+        generateCommands();
+    }
+
+    // Mathematical Engine for Vector Line Offsetting
+    function getPolygonArea(pts) {
+        let area = 0;
+        for (let i = 0; i < pts.length - 1; i++) {
+            area += (pts[i].x * pts[i+1].y - pts[i+1].x * pts[i].y);
+        }
+        return area / 2;
+    }
+
+    function intersectLines(x1, y1, x2, y2, x3, y3, x4, y4) {
+        let denom = (x1 - x2) * (y3 - y4) - (y1 - y2) * (x3 - x4);
+        if (Math.abs(denom) < 1e-6) return null; // Parallel
+        let t = ((x1 - x3) * (y3 - y4) - (y1 - y3) * (x3 - x4)) / denom;
+        return {
+            x: x1 + t * (x2 - x1),
+            y: y1 + t * (y2 - y1)
+        };
+    }
+
+    function generateOffsetPath(pts, offsetDist) {
+        if (offsetDist === 0) return [...pts];
+
+        let area = getPolygonArea(pts);
+        let isCCW = area >= 0; 
+        
+        let offsetPts = [];
+        let lines = [];
+
+        // Precalculate all normal-shifted line segments
+        for (let i = 0; i < pts.length - 1; i++) {
+            let p1 = pts[i];
+            let p2 = pts[i+1];
+            let dx = p2.x - p1.x;
+            let dy = p2.y - p1.y;
+            let len = Math.hypot(dx, dy);
+            if (len === 0) continue;
+
+            let nx, ny;
+            if (isCCW) { nx = dy / len; ny = -dx / len; } 
+            else       { nx = -dy / len; ny = dx / len; }
+            
+            nx *= offsetDist;
+            ny *= offsetDist;
+
+            lines.push({
+                x1: p1.x + nx, y1: p1.y + ny,
+                x2: p2.x + nx, y2: p2.y + ny
+            });
+        }
+
+        // Intersect adjacent shifted lines to find true corners
+        for (let i = 0; i < lines.length; i++) {
+            let prev = (i === 0) ? lines[lines.length - 1] : lines[i-1];
+            let curr = lines[i];
+
+            let intersection = intersectLines(
+                prev.x1, prev.y1, prev.x2, prev.y2,
+                curr.x1, curr.y1, curr.x2, curr.y2
+            );
+
+            if (intersection) offsetPts.push(intersection);
+            else offsetPts.push({ x: curr.x1, y: curr.y1 }); // fallback if parallel
+        }
+
+        // Close the loop mathematically
+        if (offsetPts.length > 0) {
+            offsetPts.push({ x: offsetPts[0].x, y: offsetPts[0].y });
+        }
+        return offsetPts;
+    }
+
+    function drawPreview() {
+        const canvas = document.getElementById('preview');
+        const ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // Gather all points for auto-scaling
+        let allPoints = [...basePoints];
+        toolpaths.forEach(path => allPoints.push(...path));
+
+        let minX = Math.min(...allPoints.map(p => p.x));
+        let maxX = Math.max(...allPoints.map(p => p.x));
+        let minY = Math.min(...allPoints.map(p => p.y));
+        let maxY = Math.max(...allPoints.map(p => p.y));
+        
+        let width = maxX - minX;
+        let height = maxY - minY;
+        
+        const padding = 40;
+        const scaleX = (canvas.width - padding * 2) / (width || 1);
+        const scaleY = (canvas.height - padding * 2) / (height || 1);
+        const scale = Math.min(scaleX, scaleY);
+
+        const cx = (minX + maxX) / 2;
+        const cy = (minY + maxY) / 2;
+        const canvasCx = canvas.width / 2;
+        const canvasCy = canvas.height / 2;
+
+        function plotPath(points, isDashed, color, lineWidth) {
+            if (points.length === 0) return;
+            ctx.beginPath();
+            for (let i = 0; i < points.length; i++) {
+                let px = canvasCx + (points[i].x - cx) * scale;
+                let py = canvasCy - (points[i].y - cy) * scale;
+                if (i === 0) ctx.moveTo(px, py);
+                else ctx.lineTo(px, py);
+            }
+            ctx.strokeStyle = color;
+            ctx.lineWidth = lineWidth;
+            if (isDashed) ctx.setLineDash([5, 5]);
+            else ctx.setLineDash([]);
+            ctx.stroke();
+        }
+
+        // Draw original DXF reference
+        plotPath(basePoints, true, '#999', 1.5);
+
+        // Draw generated toolpaths
+        toolpaths.forEach(path => {
+            plotPath(path, false, '#2c3e50', 2);
+        });
+
+        // Draw Start Point
+        if (toolpaths.length > 0 && toolpaths[0].length > 0) {
+            let startPx = canvasCx + (toolpaths[0][0].x - cx) * scale;
+            let startPy = canvasCy - (toolpaths[0][0].y - cy) * scale;
+
+            ctx.beginPath();
+            ctx.arc(startPx, startPy, 8, 0, 2 * Math.PI);
+            ctx.fillStyle = "rgba(0, 123, 255, 0.3)";
+            ctx.fill();
+
+            ctx.beginPath();
+            ctx.arc(startPx, startPy, 4, 0, 2 * Math.PI);
+            ctx.fillStyle = "#007bff";
+            ctx.fill();
+        }
+    }
+
+    // Advanced Interpolator with Drift-Tracker
+    function incrementalMove(commands, targetX, targetY, maxStep) {
+        let totalDx = targetX - machineX;
+        let totalDy = targetY - machineY;
+
+        let isDiagonal = Math.abs(totalDx) >= 0.01 && Math.abs(totalDy) >= 0.01;
+        let distance = Math.hypot(totalDx, totalDy);
+        
+        let steps = (isDiagonal && distance > maxStep) 
+                    ? Math.ceil(distance / maxStep) 
+                    : 1;
+
+        let stepDx = totalDx / steps;
+        let stepDy = totalDy / steps;
+
+        for (let s = 1; s <= steps; s++) {
+            let tempTargetX = (s === steps) ? targetX : (machineX + stepDx);
+            let tempTargetY = (s === steps) ? targetY : (machineY + stepDy);
+
+            let dx = tempTargetX - machineX;
+            let dy = tempTargetY - machineY;
+
+            let dxStr = dx.toFixed(2);
+            let dyStr = dy.toFixed(2);
+
+            let actualMoveX = parseFloat(dxStr);
+            let actualMoveY = parseFloat(dyStr);
+
+            if (actualMoveX !== 0) commands.push(`x${dxStr}`);
+            if (actualMoveY !== 0) commands.push(`y${dyStr}`);
+
+            machineX += actualMoveX;
+            machineY += actualMoveY;
+        }
+    }
+
+    function generateCommands() {
+        if (toolpaths.length === 0) return;
+
+        const zPlunge = parseFloat(document.getElementById('z-plunge').value);
+        const zRetract = parseFloat(document.getElementById('z-retract').value);
+        let maxStepSetting = parseFloat(document.getElementById('max-step').value);
+        if (isNaN(maxStepSetting) || maxStepSetting < 0.1) maxStepSetting = 0.1;
+
+        let commands = [];
+        
+        // Machine physically starts at the very first point of the very first toolpath
+        machineX = toolpaths[0][0].x;
+        machineY = toolpaths[0][0].y;
+
+        for (let p = 0; p < toolpaths.length; p++) {
+            let currentPath = toolpaths[p];
+            if (currentPath.length === 0) continue;
+
+            commands.push(`; --- START TOOLPATH ${p + 1} ---`);
+            
+            // Travel move (Retracted) if starting far from current physical position
+            let distToStart = Math.hypot(currentPath[0].x - machineX, currentPath[0].y - machineY);
+            if (distToStart > 0.01) {
+                commands.push(`; -- Rapid Travel --`);
+                incrementalMove(commands, currentPath[0].x, currentPath[0].y, maxStepSetting);
+            }
+
+            commands.push(`z${zPlunge.toFixed(2)}`);
+
+            // Cutting moves
+            for (let i = 1; i < currentPath.length; i++) {
+                incrementalMove(commands, currentPath[i].x, currentPath[i].y, maxStepSetting);
+            }
+
+            commands.push(`z${zRetract.toFixed(2)}`);
+        }
+
+        commands.push(`; --- END OF JOB ---`);
+        document.getElementById('output').value = commands.join("\n");
+    }
+
+    function copyWithoutComments() {
+        const outputText = document.getElementById('output').value;
+        if (!outputText) return;
+
+        const cleanCommands = outputText
+            .split('\n')
+            .filter(line => !line.trim().startsWith(';'))
+            .join('\n');
+
+        navigator.clipboard.writeText(cleanCommands).then(() => {
+            const btn = document.getElementById('copy-btn');
+            const originalText = btn.innerText;
+            btn.innerText = 'Copied!';
+            btn.style.backgroundColor = '#28a745'; 
+            setTimeout(() => { 
+                btn.innerText = originalText; 
+                btn.style.backgroundColor = '#17a2b8'; 
+            }, 2000);
+        });
+    }
+</script>
+
+</body>
+</html>
