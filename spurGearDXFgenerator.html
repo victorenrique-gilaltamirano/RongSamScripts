@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CNC-Ready Spur Gear Generator</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f4f7f9;
+            color: #333;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            max-width: 850px;
+            width: 100%;
+            display: flex;
+            gap: 30px;
+            flex-wrap: wrap;
+        }
+        .controls {
+            flex: 1;
+            min-width: 280px;
+        }
+        .preview-area {
+            flex: 1.2;
+            min-width: 350px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        h2 { margin-top: 0; color: #2c3e50; }
+        .form-group { margin-bottom: 15px; }
+        label { display: block; font-weight: bold; margin-bottom: 5px; font-size: 14px;}
+        input {
+            width: 100%;
+            padding: 8px;
+            border: 1px solid #ccc;
+            border-radius: 5px;
+            box-sizing: border-box;
+            font-size: 14px;
+        }
+        button {
+            width: 100%;
+            padding: 10px;
+            background-color: #007bff;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            font-size: 16px;
+            cursor: pointer;
+            transition: background 0.3s;
+            margin-top: 5px;
+        }
+        button:hover { background-color: #0056b3; }
+        .btn-download { background-color: #28a745; margin-top: 15px;}
+        .btn-download:hover { background-color: #1e7e34; }
+        canvas {
+            border: 1px dashed #aaa;
+            background-color: #fafafa;
+            border-radius: 5px;
+            margin-top: 10px;
+            width: 100%;
+            max-width: 400px;
+        }
+        .info { font-size: 13px; color: #444; margin-top: 15px; line-height: 1.5; background: #eee; padding: 10px; border-radius: 5px;}
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="controls">
+        <h2>Gear Parameters</h2>
+        <div class="form-group">
+            <label for="module">Module (m):</label>
+            <input type="number" id="module" value="2" step="0.1" min="0.1" oninput="updatePreview()">
+        </div>
+        <div class="form-group">
+            <label for="teeth">Number of Teeth (z):</label>
+            <input type="number" id="teeth" value="20" step="1" min="5" oninput="updatePreview()">
+        </div>
+        <div class="form-group">
+            <label for="pa">Pressure Angle (degrees):</label>
+            <input type="number" id="pa" value="20" step="0.5" min="10" max="30" oninput="updatePreview()">
+        </div>
+        <div class="form-group">
+            <label for="bore">Center Bore Diameter (optional):</label>
+            <input type="number" id="bore" value="10" step="1" min="0" oninput="updatePreview()">
+        </div>
+        
+        <button class="btn-download" onclick="downloadDXF()">Download CNC-Ready .DXF</button>
+        
+        <div class="info" id="gear-stats"></div>
+    </div>
+
+    <div class="preview-area">
+        <h2>Live Preview</h2>
+        <canvas id="preview" width="400" height="400"></canvas>
+    </div>
+</div>
+
+<script>
+    function generateGearPolygon(m, z, pa_deg) {
+        const pa = pa_deg * Math.PI / 180;
+        const R_p = (m * z) / 2;               // Pitch Radius
+        const R_b = R_p * Math.cos(pa);        // Base Radius
+        const R_out = R_p + m;                 // Outer Radius (Addendum)
+        const R_root = R_p - 1.25 * m;         // Root Radius (Dedendum)
+
+        const inv_pa = Math.tan(pa) - pa;
+        const theta_b = (Math.PI / (2 * z)) + inv_pa;
+
+        function theta_upper(t) { return theta_b - (t - Math.atan(t)); }
+        function theta_lower(t) { return -theta_b + (t - Math.atan(t)); }
+
+        const t_start = R_root > R_b ? Math.sqrt(Math.pow(R_root / R_b, 2) - 1) : 0;
+        const t_max = Math.sqrt(Math.pow(R_out / R_b, 2) - 1);
+
+        const resolution = 20; 
+        const root_res = 5;    
+
+        let base_tooth_points = [];
+
+        // Left Root Circle
+        const theta_lower_start = theta_lower(t_start);
+        for (let i = 0; i <= root_res; i++) {
+            let angle = (-Math.PI / z) + (theta_lower_start - (-Math.PI / z)) * (i / root_res);
+            base_tooth_points.push({ x: R_root * Math.cos(angle), y: R_root * Math.sin(angle) });
+        }
+
+        // Left Radial Line 
+        if (R_root < R_b) {
+            base_tooth_points.push({ x: R_b * Math.cos(theta_lower_start), y: R_b * Math.sin(theta_lower_start) });
+        }
+
+        // Left Involute Curve
+        for (let i = 1; i <= resolution; i++) {
+            let t = t_start + (t_max - t_start) * (i / resolution);
+            let r = R_b * Math.sqrt(1 + t * t);
+            let angle = theta_lower(t);
+            base_tooth_points.push({ x: r * Math.cos(angle), y: r * Math.sin(angle) });
+        }
+
+        // Top Land
+        const theta_lower_end = theta_lower(t_max);
+        const theta_upper_end = theta_upper(t_max);
+        const top_res = 3;
+        for (let i = 1; i <= top_res; i++) {
+            let angle = theta_lower_end + (theta_upper_end - theta_lower_end) * (i / top_res);
+            base_tooth_points.push({ x: R_out * Math.cos(angle), y: R_out * Math.sin(angle) });
+        }
+
+        // Right Involute Curve
+        for (let i = 1; i <= resolution; i++) {
+            let t = t_max - (t_max - t_start) * (i / resolution);
+            let r = R_b * Math.sqrt(1 + t * t);
+            let angle = theta_upper(t);
+            base_tooth_points.push({ x: r * Math.cos(angle), y: r * Math.sin(angle) });
+        }
+
+        // Right Radial Line
+        const theta_upper_start = theta_upper(t_start);
+        if (R_root < R_b) {
+            base_tooth_points.push({ x: R_root * Math.cos(theta_upper_start), y: R_root * Math.sin(theta_upper_start) });
+        }
+
+        // Right Root Circle
+        for (let i = 1; i <= root_res; i++) {
+            let angle = theta_upper_start + ((Math.PI / z) - theta_upper_start) * (i / root_res);
+            base_tooth_points.push({ x: R_root * Math.cos(angle), y: R_root * Math.sin(angle) });
+        }
+
+        // Assemble 
+        let all_points = [];
+        for (let k = 0; k < z; k++) {
+            let angle_offset = k * (2 * Math.PI / z);
+            for (let i = 0; i < base_tooth_points.length; i++) {
+                let p = base_tooth_points[i];
+                let rx = p.x * Math.cos(angle_offset) - p.y * Math.sin(angle_offset);
+                let ry = p.x * Math.sin(angle_offset) + p.y * Math.cos(angle_offset);
+                
+                if (all_points.length > 0) {
+                    let last = all_points[all_points.length - 1];
+                    let dist = Math.hypot(rx - last.x, ry - last.y);
+                    if (dist < 1e-6) continue;
+                }
+                all_points.push({ x: rx, y: ry });
+            }
+        }
+
+        return all_points;
+    }
+
+    // UPDATED: AutoCAD R12 Universal DXF Format
+    function createDXF(gearPoints, boreRadius) {
+        let dxf = [];
+        
+        // HEADER section guarantees AutoCAD won't panic
+        dxf.push("0", "SECTION", "2", "HEADER");
+        dxf.push("9", "$ACADVER", "1", "AC1009"); // Forces compatibility with all versions
+        dxf.push("0", "ENDSEC");
+
+        // ENTITIES section
+        dxf.push("0", "SECTION", "2", "ENTITIES");
+
+        // R12 POLYLINE (Universally supported by CAM and CAD)
+        dxf.push("0", "POLYLINE");
+        dxf.push("8", "GearProfile"); 
+        dxf.push("66", "1"); // Indicates vertices follow
+        dxf.push("70", "1"); // 1 = Closed loop for machining
+
+        for (let i = 0; i < gearPoints.length; i++) {
+            dxf.push("0", "VERTEX");
+            dxf.push("8", "GearProfile");
+            dxf.push("10", gearPoints[i].x.toFixed(4));
+            dxf.push("20", gearPoints[i].y.toFixed(4));
+            dxf.push("30", "0.0"); // Z coordinate required by older parsers
+        }
+
+        dxf.push("0", "SEQEND");
+        dxf.push("8", "GearProfile");
+
+        // Center Bore Circle
+        if (boreRadius > 0) {
+            dxf.push("0", "CIRCLE");
+            dxf.push("8", "CenterBore");
+            dxf.push("10", "0.0", "20", "0.0", "30", "0.0");
+            dxf.push("40", boreRadius.toFixed(4));
+        }
+
+        dxf.push("0", "ENDSEC");
+        dxf.push("0", "EOF");
+        
+        // AutoCAD requires a trailing newline at the end of the EOF marker
+        return dxf.join("\r\n") + "\r\n";
+    }
+
+    function updatePreview() {
+        const m = parseFloat(document.getElementById('module').value);
+        const z = parseInt(document.getElementById('teeth').value);
+        const pa = parseFloat(document.getElementById('pa').value);
+        const bore = parseFloat(document.getElementById('bore').value) / 2;
+
+        if (!m || !z || !pa) return;
+
+        const gearPoints = generateGearPolygon(m, z, pa);
+        
+        const pitchDia = m * z;
+        const outerDia = pitchDia + 2*m;
+        const rootDia = pitchDia - 2.5*m;
+        const baseDia = pitchDia * Math.cos(pa * Math.PI / 180);
+
+        document.getElementById('gear-stats').innerHTML = 
+            `<b>Pitch Diameter:</b> ${pitchDia.toFixed(2)} mm<br>` +
+            `<b>Outer Diameter:</b> ${outerDia.toFixed(2)} mm<br>` +
+            `<b>Root Diameter:</b> ${rootDia.toFixed(2)} mm<br>` +
+            `<b>Base Diameter:</b> ${baseDia.toFixed(2)} mm`;
+
+        const canvas = document.getElementById('preview');
+        const ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        const maxR = (outerDia / 2) * 1.15;
+        const scale = (canvas.width / 2) / maxR;
+        const cx = canvas.width / 2;
+        const cy = canvas.height / 2;
+
+        ctx.beginPath();
+        ctx.moveTo(cx + gearPoints[0].x * scale, cy - gearPoints[0].y * scale);
+        for(let i = 1; i < gearPoints.length; i++) {
+            ctx.lineTo(cx + gearPoints[i].x * scale, cy - gearPoints[i].y * scale);
+        }
+        ctx.closePath();
+        ctx.strokeStyle = '#2c3e50';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.fillStyle = "rgba(44, 62, 80, 0.15)";
+        ctx.fill();
+
+        if (bore > 0) {
+            ctx.beginPath();
+            ctx.arc(cx, cy, bore * scale, 0, 2 * Math.PI);
+            ctx.strokeStyle = '#e74c3c';
+            ctx.stroke();
+            ctx.fillStyle = "white";
+            ctx.fill();
+        }
+        
+        ctx.beginPath();
+        ctx.arc(cx, cy, (pitchDia/2) * scale, 0, 2 * Math.PI);
+        ctx.strokeStyle = "rgba(0, 123, 255, 0.3)";
+        ctx.setLineDash([5, 5]);
+        ctx.stroke();
+        ctx.setLineDash([]); 
+    }
+
+    function downloadDXF() {
+        const m = parseFloat(document.getElementById('module').value);
+        const z = parseInt(document.getElementById('teeth').value);
+        const pa = parseFloat(document.getElementById('pa').value);
+        const bore = parseFloat(document.getElementById('bore').value) / 2;
+
+        const gearPoints = generateGearPolygon(m, z, pa);
+        const dxfData = createDXF(gearPoints, bore);
+
+        const blob = new Blob([dxfData], { type: "text/plain" });
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `SpurGear_M${m}_Z${z}.dxf`;
+        document.body.appendChild(a);
+        a.click();
+        
+        window.URL.revokeObjectURL(url);
+        document.body.removeChild(a);
+    }
+
+    window.onload = updatePreview;
+</script>
+
+</body>
+</html>
