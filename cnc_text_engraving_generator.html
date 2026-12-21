@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CNC Text Engraving Generator</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #f8fafc; }
+        textarea::-webkit-scrollbar { width: 8px; }
+        textarea::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 4px; }
+        textarea::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+        textarea::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    </style>
+</head>
+<body class="min-h-screen p-4 md:p-8 flex items-center justify-center">
+
+    <div class="max-w-7xl w-full bg-white rounded-2xl shadow-xl border border-gray-100 overflow-hidden flex flex-col lg:flex-row">
+        
+        <!-- Left Panel: Form Inputs -->
+        <div class="w-full lg:w-4/12 p-6 md:p-8 bg-white border-b lg:border-b-0 lg:border-r border-gray-100 overflow-y-auto max-h-[90vh]">
+            <div class="mb-6">
+                <h1 class="text-2xl font-bold text-slate-800">CNC Text Engraver</h1>
+                <p class="text-sm text-slate-500 mt-1">Single-line font with segment interpolation.</p>
+            </div>
+
+            <form id="cncForm" class="space-y-5" onsubmit="event.preventDefault(); generatePath();">
+                
+                <div>
+                    <label for="textInput" class="block text-sm font-semibold text-slate-700 mb-1">Text to Engrave</label>
+                    <input type="text" id="textInput" class="w-full rounded-lg border-slate-300 border p-2.5 text-slate-700 font-mono uppercase focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="e.g. SN-2026" value="SN-2026" oninput="validateInput(); generatePath()">
+                    <p class="text-xs text-slate-400 mt-1">A-Z, 0-9, space, hyphen, period.</p>
+                </div>
+
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label for="textHeight" class="block text-sm font-semibold text-slate-700 mb-1">Height (mm)</label>
+                        <input type="number" id="textHeight" class="w-full rounded-lg border-slate-300 border p-2.5 text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500" value="10.0" step="0.1" min="1" required oninput="generatePath()">
+                    </div>
+                    <div>
+                        <label for="zDepth" class="block text-sm font-semibold text-slate-700 mb-1">Z Depth (mm)</label>
+                        <input type="number" id="zDepth" class="w-full rounded-lg border-slate-300 border p-2.5 text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500" value="-0.2" step="0.01" max="-0.01" required oninput="generatePath()">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label for="safeZSelect" class="block text-sm font-semibold text-slate-700 mb-1">Safe Z Retract</label>
+                        <select id="safeZSelect" class="w-full rounded-lg border-slate-300 border p-2.5 text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500" onchange="generatePath()">
+                            <option value="3">3.0 mm</option>
+                            <option value="5">5.0 mm</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="maxSegment" class="block text-sm font-semibold text-slate-700 mb-1">Max Segment (mm)</label>
+                        <input type="number" id="maxSegment" class="w-full rounded-lg border-slate-300 border p-2.5 text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500" value="0.3" step="0.05" min="0.01" required oninput="generatePath()" title="Longer strokes are sliced into steps this size.">
+                    </div>
+                </div>
+
+                <button type="submit" class="w-full mt-4 bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 px-4 rounded-xl shadow-sm transition-all duration-200">
+                    Recalculate Toolpath
+                </button>
+            </form>
+        </div>
+
+        <div class="w-full lg:w-8/12 p-6 md:p-8 bg-slate-50 flex flex-col space-y-6">
+            
+            <!-- Bounding Box Info Panel -->
+            <div class="bg-blue-50 border border-blue-200 rounded-xl p-4 flex flex-col md:flex-row justify-between items-center shadow-sm">
+                <div>
+                    <h3 class="text-sm font-semibold text-blue-800 uppercase tracking-wider">Workpiece Area (Bounding Box)</h3>
+                    <p class="text-xs text-blue-600 mt-0.5">Physical dimensions of the resulting engraving.</p>
+                </div>
+                <div class="mt-3 md:mt-0 text-right flex items-baseline">
+                    <span id="bbLength" class="text-2xl font-bold text-blue-700">0.00</span> 
+                    <span class="text-sm font-medium text-blue-600 ml-1 mr-2">mm (W)</span>
+                    <span class="text-xl font-bold text-blue-400 mx-2">×</span>
+                    <span id="bbHeight" class="text-2xl font-bold text-blue-700">0.00</span> 
+                    <span class="text-sm font-medium text-blue-600 ml-1">mm (H)</span>
+                </div>
+            </div>
+
+            <!-- Path Preview Canvas -->
+            <div class="flex-grow flex flex-col min-h-[250px]">
+                <div class="flex justify-between items-center mb-2">
+                    <h2 class="text-sm font-semibold text-slate-700">Toolpath Preview</h2>
+                </div>
+                <div class="w-full flex-grow bg-slate-900 rounded-xl overflow-hidden relative shadow-inner">
+                    <canvas id="previewCanvas" class="w-full h-full block"></canvas>
+                </div>
+            </div>
+
+            <!-- Output Container -->
+            <div class="flex flex-col h-64">
+                <div class="flex justify-between items-center mb-2">
+                    <div>
+                        <h2 class="text-sm font-semibold text-slate-700">Incremental Code (1 Axis/Line)</h2>
+                    </div>
+                    <button id="copyBtn" onclick="copyToClipboard()" class="flex items-center space-x-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 px-3 py-1.5 rounded-lg hover:bg-slate-100 transition-colors shadow-sm">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                        </svg>
+                        <span>Copy Code</span>
+                    </button>
+                </div>
+                <textarea id="output" readonly class="w-full h-full p-4 bg-white border border-slate-300 rounded-xl text-slate-800 font-mono text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none shadow-inner whitespace-pre-wrap" placeholder="Output..."></textarea>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- 0-10 WIDE x 0-20 HIGH STROKE FONT DICTIONARY ---
+        const font = {
+            'A': [ [[0,0], [5,20], [10,0]], [[2.5,10], [7.5,10]] ],
+            'B': [ [[0,0], [0,20], [6,20], [9,17], [9,13], [6,10], [0,10]], [[6,10], [10,7], [10,3], [6,0], [0,0]] ],
+            'C': [ [[10,17], [7,20], [3,20], [0,17], [0,3], [3,0], [7,0], [10,3]] ],
+            'D': [ [[0,0], [0,20], [5,20], [10,15], [10,5], [5,0], [0,0]] ],
+            'E': [ [[10,20], [0,20], [0,0], [10,0]], [[0,10], [7,10]] ],
+            'F': [ [[10,20], [0,20], [0,0]], [[0,10], [7,10]] ],
+            'G': [ [[10,17], [7,20], [3,20], [0,17], [0,3], [3,0], [7,0], [10,3], [10,10], [5,10]] ],
+            'H': [ [[0,20], [0,0]], [[10,20], [10,0]], [[0,10], [10,10]] ],
+            'I': [ [[5,20], [5,0]], [[2,20], [8,20]], [[2,0], [8,0]] ],
+            'J': [ [[10,20], [10,5], [7,0], [3,0], [0,5], [0,10]] ],
+            'K': [ [[0,20], [0,0]], [[10,20], [0,10]], [[3,13], [10,0]] ],
+            'L': [ [[0,20], [0,0], [10,0]] ],
+            'M': [ [[0,0], [0,20], [5,10], [10,20], [10,0]] ],
+            'N': [ [[0,0], [0,20], [10,0], [10,20]] ],
+            'O': [ [[3,20], [7,20], [10,17], [10,3], [7,0], [3,0], [0,3], [0,17], [3,20]] ],
+            'P': [ [[0,0], [0,20], [6,20], [10,17], [10,13], [6,10], [0,10]] ],
+            'Q': [ [[3,20], [7,20], [10,17], [10,5], [7,2], [3,2], [0,5], [0,17], [3,20]], [[5,5], [10,0]] ],
+            'R': [ [[0,0], [0,20], [6,20], [10,17], [10,13], [6,10], [0,10]], [[4,10], [10,0]] ],
+            'S': [ [[10,17], [7,20], [3,20], [0,17], [0,13], [3,10], [7,10], [10,7], [10,3], [7,0], [3,0], [0,3]] ],
+            'T': [ [[0,20], [10,20]], [[5,20], [5,0]] ],
+            'U': [ [[0,20], [0,5], [3,0], [7,0], [10,5], [10,20]] ],
+            'V': [ [[0,20], [5,0], [10,20]] ],
+            'W': [ [[0,20], [2.5,0], [5,10], [7.5,0], [10,20]] ],
+            'X': [ [[0,20], [10,0]], [[10,20], [0,0]] ],
+            'Y': [ [[0,20], [5,10], [10,20]], [[5,10], [5,0]] ],
+            'Z': [ [[0,20], [10,20], [0,0], [10,0]] ],
+            '0': [ [[3,20], [7,20], [10,17], [10,3], [7,0], [3,0], [0,3], [0,17], [3,20]], [[0,3], [10,17]] ],
+            '1': [ [[2,15], [5,20], [5,0]], [[2,0], [8,0]] ],
+            '2': [ [[0,15], [3,20], [7,20], [10,17], [10,13], [0,0], [10,0]] ],
+            '3': [ [[0,17], [3,20], [7,20], [10,17], [10,13], [6,10], [10,7], [10,3], [7,0], [3,0], [0,3]] ],
+            '4': [ [[10,7], [0,7], [7,20], [7,0]] ],
+            '5': [ [[10,20], [0,20], [0,12], [3,14], [7,14], [10,11], [10,4], [7,0], [3,0], [0,3]] ],
+            '6': [ [[10,17], [7,20], [3,20], [0,15], [0,3], [3,0], [7,0], [10,3], [10,7], [7,10], [0,10]] ],
+            '7': [ [[0,20], [10,20], [3,0]] ],
+            '8': [ [[3,10], [0,13], [0,17], [3,20], [7,20], [10,17], [10,13], [7,10], [10,7], [10,3], [7,0], [3,0], [0,3], [0,7], [3,10]], [[3,10], [7,10]] ],
+            '9': [ [[10,10], [3,10], [0,13], [0,17], [3,20], [7,20], [10,17], [10,5], [7,0], [3,0], [0,3]] ],
+            '-': [ [[2,10], [8,10]] ],
+            '.': [ [[4,0], [4,1], [6,1], [6,0], [4,0]] ],
+            ' ': [] // Empty Space
+        };
+
+        // --- STATE TRACKING ---
+        let machineX = 0; // Tracks actual absolute machine X 
+        let machineY = 0; // Tracks actual absolute machine Y
+        let machineZ = 0; // Tracks actual absolute machine Z
+        let outputLines = [];
+        let previewStrokes = [];
+
+        function validateInput() {
+            const input = document.getElementById('textInput');
+            // Force Uppercase and remove unsupported characters
+            input.value = input.value.toUpperCase().replace(/[^A-Z0-9\-\.\s]/g, '');
+        }
+
+        /**
+         * Outputs ONE axis per line strictly when it is NOT zero.
+         * Updates actual machine position accurately to eliminate floating point drift.
+         */
+        function moveTo(targetX, targetY, targetZ) {
+            // Round targets to absolute 2 decimal places to match machine resolution
+            let tx = Math.round(targetX * 100) / 100;
+            let ty = Math.round(targetY * 100) / 100;
+            let tz = Math.round(targetZ * 100) / 100;
+
+            let dx = Math.round((tx - machineX) * 100) / 100;
+            let dy = Math.round((ty - machineY) * 100) / 100;
+            let dz = Math.round((tz - machineZ) * 100) / 100;
+
+            if (dx !== 0) {
+                outputLines.push(`x${dx.toFixed(2)}`);
+                machineX = tx;
+            }
+            if (dy !== 0) {
+                outputLines.push(`y${dy.toFixed(2)}`);
+                machineY = ty;
+            }
+            if (dz !== 0) {
+                outputLines.push(`z${dz.toFixed(2)}`);
+                machineZ = tz;
+            }
+        }
+
+        /**
+         * Breaks down a movement from start(x1,y1) to end(x2,y2) into steps 
+         * no longer than maxSegment.
+         */
+        function interpolateSegment(x1, y1, x2, y2, zDepth, maxSegment) {
+            let dx = x2 - x1;
+            let dy = y2 - y1;
+            let distance = Math.sqrt(dx * dx + dy * dy);
+            
+            if (distance <= maxSegment || distance === 0) {
+                // Short enough, just go straight there
+                moveTo(x2, y2, zDepth);
+                return;
+            }
+
+            // Slice into pieces
+            let numSteps = Math.ceil(distance / maxSegment);
+            for (let i = 1; i <= numSteps; i++) {
+                let px = x1 + (dx * (i / numSteps));
+                let py = y1 + (dy * (i / numSteps));
+                moveTo(px, py, zDepth);
+            }
+        }
+
+        function generatePath() {
+            // Reset core state
+            machineX = 0;
+            machineY = 0;
+            machineZ = 0;
+            outputLines = [];
+            previewStrokes = [];
+
+            // Read Form Inputs
+            const text = document.getElementById('textInput').value;
+            const textHeight = parseFloat(document.getElementById('textHeight').value);
+            const zDepth = parseFloat(document.getElementById('zDepth').value);
+            const safeZ = parseFloat(document.getElementById('safeZSelect').value);
+            let maxSegment = parseFloat(document.getElementById('maxSegment').value);
+            
+            if (isNaN(maxSegment) || maxSegment <= 0) maxSegment = 0.3; // Fallback to avoid infinite loops
+            if (!text || isNaN(textHeight) || isNaN(zDepth) || isNaN(safeZ)) return;
+
+            // Mathematical Scaling based on the 0-20 font grid
+            const scale = textHeight / 20;
+            const charWidth = 10 * scale;
+            const charSpacing = 3.5 * scale; // spacing between characters
+
+            // Calculate & Display Bounding Box
+            const numChars = text.length;
+            const totalWidth = numChars > 0 ? (numChars * charWidth) + ((numChars - 1) * charSpacing) : 0;
+            document.getElementById('bbLength').innerText = totalWidth.toFixed(2);
+            document.getElementById('bbHeight').innerText = textHeight.toFixed(2);
+
+            if (numChars === 0) {
+                document.getElementById('output').value = '';
+                drawPreview(0, textHeight);
+                return;
+            }
+
+            // Sync initial state (Machine starts at X0 Y0 SafeZ)
+            machineZ = safeZ;
+            let offsetX = 0;
+
+            // Loop through each character
+            for (let i = 0; i < text.length; i++) {
+                let char = text[i];
+                let strokes = font[char];
+
+                if (strokes && strokes.length > 0) {
+                    for (let stroke of strokes) {
+                        let renderStroke = []; 
+                        
+                        // 1. Move to start of stroke (Rapid at Safe Z)
+                        let startX = offsetX + (stroke[0][0] * scale);
+                        let startY = stroke[0][1] * scale;
+                        moveTo(startX, startY, safeZ);
+                        renderStroke.push({x: startX, y: startY});
+
+                        // 2. Plunge tool to engraving depth
+                        moveTo(machineX, machineY, zDepth);
+
+                        // 3. Trace the line, applying interpolation rules to every segment
+                        let prevX = startX;
+                        let prevY = startY;
+                        for (let p = 1; p < stroke.length; p++) {
+                            let nextX = offsetX + (stroke[p][0] * scale);
+                            let nextY = stroke[p][1] * scale;
+                            
+                            // Send to Interpolator (which will call moveTo repeatedly if needed)
+                            interpolateSegment(prevX, prevY, nextX, nextY, zDepth, maxSegment);
+                            
+                            renderStroke.push({x: nextX, y: nextY});
+                            prevX = nextX;
+                            prevY = nextY;
+                        }
+
+                        // 4. Retract tool to Safe Z safely at end of this stroke
+                        moveTo(machineX, machineY, safeZ);
+                        
+                        previewStrokes.push(renderStroke);
+                    }
+                }
+                
+                // Shift origin right for the next letter
+                offsetX += charWidth + charSpacing;
+            }
+
+            // Return home
+            moveTo(0, 0, safeZ);
+
+            // Print Output
+            document.getElementById('output').value = outputLines.join('\n');
+            drawPreview(totalWidth, textHeight);
+        }
+
+        function drawPreview(totalWidth, textHeight) {
+            const canvas = document.getElementById('previewCanvas');
+            const ctx = canvas.getContext('2d');
+            
+            const rect = canvas.getBoundingClientRect();
+            canvas.width = rect.width * window.devicePixelRatio;
+            canvas.height = rect.height * window.devicePixelRatio;
+            ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+
+            const w = rect.width;
+            const h = rect.height;
+            ctx.clearRect(0, 0, w, h);
+
+            if (totalWidth === 0) return;
+
+            // Fit nicely in the box
+            const padding = 20;
+            const scaleX = (w - padding * 2) / totalWidth;
+            const scaleY = (h - padding * 2) / textHeight;
+            const previewScale = Math.min(scaleX, scaleY);
+
+            // Center drawing
+            const drawWidth = totalWidth * previewScale;
+            const drawHeight = textHeight * previewScale;
+            const startX = (w - drawWidth) / 2;
+            const startY = (h + drawHeight) / 2; // Math Y is up, Canvas Y is down.
+
+            // Draw bounding box (dashed)
+            ctx.strokeStyle = '#334155';
+            ctx.lineWidth = 1;
+            ctx.setLineDash([4, 4]);
+            ctx.strokeRect(startX, startY - drawHeight, drawWidth, drawHeight);
+            ctx.setLineDash([]);
+
+            // Draw absolute origin (0,0) Red Dot
+            ctx.fillStyle = '#ef4444';
+            ctx.beginPath();
+            ctx.arc(startX, startY, 4, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Trace Strokes
+            ctx.strokeStyle = '#38bdf8';
+            ctx.lineWidth = 2.5;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+
+            for (let stroke of previewStrokes) {
+                ctx.beginPath();
+                for (let i = 0; i < stroke.length; i++) {
+                    let cx = startX + (stroke[i].x * previewScale);
+                    let cy = startY - (stroke[i].y * previewScale); // Invert Y for canvas
+                    
+                    if (i === 0) ctx.moveTo(cx, cy);
+                    else ctx.lineTo(cx, cy);
+                }
+                ctx.stroke();
+            }
+        }
+
+        function copyToClipboard() {
+            const outputArea = document.getElementById('output');
+            if (outputArea.value.trim() === '') return; 
+
+            outputArea.select();
+            outputArea.setSelectionRange(0, 9999999); 
+
+            try {
+                document.execCommand("copy");
+                const btn = document.getElementById('copyBtn');
+                const originalHtml = btn.innerHTML;
+                
+                btn.innerHTML = `
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+                    </svg>
+                    <span class="text-blue-600">Copied!</span>
+                `;
+                setTimeout(() => { btn.innerHTML = originalHtml; }, 2000);
+            } catch (err) {
+                alert("Copy failed.");
+            }
+            window.getSelection().removeAllRanges();
+        }
+
+        // Init
+        window.onload = generatePath;
+        window.onresize = generatePath;
+    </script>
+</body>
+</html>
