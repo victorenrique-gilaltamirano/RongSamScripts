@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>G-Code Incremental & Arc Parser</title>
+    <style>
+        body { font-family: system-ui, sans-serif; padding: 20px; background: #f4f4f5; }
+        .container { display: flex; gap: 20px; max-width: 1000px; }
+        textarea { width: 100%; height: 350px; font-family: monospace; padding: 10px; box-sizing: border-box; }
+        .panel { flex: 1; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+        .controls { display: flex; gap: 10px; align-items: center; justify-content: space-between; }
+        .control-group { display: flex; gap: 10px; align-items: center; }
+        input[type="number"] { width: 70px; padding: 5px; }
+        button { padding: 10px; background: #007bff; color: white; border: none; cursor: pointer; border-radius: 4px;}
+        button:hover { background: #0056b3; }
+        .btn-clear { background: #dc3545; }
+        .btn-clear:hover { background: #c82333; }
+        .btn-copy { background: #28a745; }
+        .btn-copy:hover { background: #218838; }
+        pre { background: #1e1e1e; color: #d4d4d4; padding: 15px; overflow-y: auto; height: 350px; margin: 0; box-sizing: border-box; }
+        .arc-comment { color: #888; font-size: 0.85em; }
+    </style>
+</head>
+<body>
+
+    <h2>G-Code Incremental Converter (Linear & Arcs)</h2>
+    <div class="container">
+        <!-- LEFT PANEL: INPUT -->
+        <div class="panel">
+            <div class="controls">
+                <div class="control-group">
+                    <label>Arc Segment (mm):</label>
+                    <input type="number" id="segmentRes" value="0.5" step="0.1">
+                    <button onclick="parseGCode()">Convert</button>
+                </div>
+                <button class="btn-clear" onclick="clearInput()">Clear Input</button>
+            </div>
+            <textarea id="gcodeInput">
+G00 X0 Y0 Z5
+G01 Z-2 F100
+G01 X10 Y0 F500
+; Clockwise arc to X10 Y10 with center at X10 Y5
+G02 X10 Y10 I0 J5
+G01 X0 Y10
+; Counter-clockwise arc using Radius
+G03 X0 Y0 R5
+G00 Z5
+            </textarea>
+        </div>
+        
+        <!-- RIGHT PANEL: OUTPUT -->
+        <div class="panel">
+            <div class="controls">
+                <label>Incremental Output (X, Y, Z):</label>
+                <button id="copyBtn" class="btn-copy" onclick="copyOutput()">Copy Output</button>
+            </div>
+            <pre id="output"></pre>
+        </div>
+    </div>
+
+    <script>
+        // Helper function to format the output string cleanly
+        function formatMovement(dX, dY, dZ) {
+            // parseFloat automatically strips trailing zeroes after toFixed rounds it
+            let valX = parseFloat(dX.toFixed(2));
+            let valY = parseFloat(dY.toFixed(2));
+            let valZ = parseFloat(dZ.toFixed(2));
+
+            let parts = [];
+            
+            // Only add the axis if the increment is not zero
+            if (valX !== 0) parts.push('X' + valX);
+            if (valY !== 0) parts.push('Y' + valY);
+            if (valZ !== 0) parts.push('Z' + valZ);
+
+            // If no movement occurred on any axis, skip this line entirely
+            if (parts.length === 0) return '';
+
+            // Join the axes with a space (e.g., "X0.05 Y0.1") for simultaneous movement
+            let line = parts.join('\n');
+            
+            
+            
+            return line + '\n';
+        }
+
+        function parseGCode() {
+            const input = document.getElementById('gcodeInput').value;
+            const segmentLength = parseFloat(document.getElementById('segmentRes').value) || 0.5;
+            const lines = input.split('\n');
+            
+            let currentX = 0, currentY = 0, currentZ = 0;
+            let outputStr = '';
+
+            lines.forEach(line => {
+                let cleanLine = line.split(';')[0].split('(')[0].toUpperCase().trim();
+                if (!cleanLine) return;
+
+                let isG2 = /G0?2/.test(cleanLine);
+                let isG3 = /G0?3/.test(cleanLine);
+                
+                let matchX = cleanLine.match(/X([+-]?\d*\.?\d+)/);
+                let matchY = cleanLine.match(/Y([+-]?\d*\.?\d+)/);
+                let matchZ = cleanLine.match(/Z([+-]?\d*\.?\d+)/);
+                let matchI = cleanLine.match(/I([+-]?\d*\.?\d+)/);
+                let matchJ = cleanLine.match(/J([+-]?\d*\.?\d+)/);
+                let matchR = cleanLine.match(/R([+-]?\d*\.?\d+)/);
+
+                let targetX = matchX ? parseFloat(matchX[1]) : currentX;
+                let targetY = matchY ? parseFloat(matchY[1]) : currentY;
+                let targetZ = matchZ ? parseFloat(matchZ[1]) : currentZ;
+                
+                let I = matchI ? parseFloat(matchI[1]) : 0;
+                let J = matchJ ? parseFloat(matchJ[1]) : 0;
+                let R = matchR ? parseFloat(matchR[1]) : null;
+
+                if (isG2 || isG3) {
+                    let cx, cy, radius;
+
+                    if (R !== null) {
+                        let dx = targetX - currentX;
+                        let dy = targetY - currentY;
+                        let d = Math.hypot(dx, dy);
+
+                        if (d === 0) {
+                            outputStr += `; ERROR: R-format cannot define a full 360-degree circle.\n`;
+                            return;
+                        }
+                        if (d > 2 * Math.abs(R)) {
+                            outputStr += `; ERROR: Target point is further than the diameter allows.\n`;
+                            return;
+                        }
+
+                        let h = Math.sqrt(Math.max(0, R*R - (d/2)*(d/2)));
+                        let rx = dy / d;
+                        let ry = -dx / d;
+                        let sign = (isG2 ? 1 : -1) * (R < 0 ? -1 : 1);
+
+                        cx = currentX + dx/2 + sign * h * rx;
+                        cy = currentY + dy/2 + sign * h * ry;
+                        radius = Math.abs(R);
+                    } 
+                    else {
+                        cx = currentX + I;
+                        cy = currentY + J;
+                        radius = Math.hypot(I, J);
+                    }
+
+                    let startAngle = Math.atan2(currentY - cy, currentX - cx);
+                    let endAngle = Math.atan2(targetY - cy, targetX - cx);
+
+                    if (currentX === targetX && currentY === targetY && (I !== 0 || J !== 0)) {
+                        endAngle = startAngle + (isG2 ? -2 * Math.PI : 2 * Math.PI);
+                    } else {
+                        if (isG2 && endAngle > startAngle) endAngle -= 2 * Math.PI; 
+                        if (isG3 && endAngle < startAngle) endAngle += 2 * Math.PI; 
+                    }
+
+                    let angularTravel = endAngle - startAngle;
+                    let arcLength = Math.abs(radius * angularTravel);
+                    let segments = Math.max(1, Math.ceil(arcLength / segmentLength));
+
+                    for (let i = 1; i <= segments; i++) {
+                        let t = i / segments; 
+                        let angle = startAngle + t * angularTravel;
+
+                        let stepX = cx + radius * Math.cos(angle);
+                        let stepY = cy + radius * Math.sin(angle);
+                        let stepZ = currentZ + t * (targetZ - currentZ); 
+
+                        let dX = stepX - currentX;
+                        let dY = stepY - currentY;
+                        let dZ = stepZ - currentZ;
+
+                        // Use the new formatting function for arcs
+                        outputStr += formatMovement(dX, dY, dZ);
+
+                        currentX = stepX;
+                        currentY = stepY;
+                        currentZ = stepZ;
+                    }
+                } else if (matchX || matchY || matchZ) {
+                    let dX = targetX - currentX;
+                    let dY = targetY - currentY;
+                    let dZ = targetZ - currentZ;
+
+                    // Use the new formatting function for linear moves
+                    outputStr += formatMovement(dX, dY, dZ);
+
+                    currentX = targetX;
+                    currentY = targetY;
+                    currentZ = targetZ;
+                }
+            });
+
+            document.getElementById('output').innerHTML = outputStr;
+        }
+
+        function clearInput() {
+            document.getElementById('gcodeInput').value = '';
+            document.getElementById('output').innerHTML = '';
+        }
+
+        function copyOutput() {
+            const outputElement = document.getElementById('output');
+            const copyBtn = document.getElementById('copyBtn');
+            const textToCopy = outputElement.innerText;
+
+            if (!textToCopy) return;
+
+            navigator.clipboard.writeText(textToCopy).then(() => {
+                copyBtn.textContent = 'Copied!';
+                copyBtn.style.background = '#218838'; 
+                
+                setTimeout(() => {
+                    copyBtn.textContent = 'Copy Output';
+                    copyBtn.style.background = '#28a745'; 
+                }, 2000);
+            }).catch(err => {
+                console.error('Failed to copy text: ', err);
+                copyBtn.textContent = 'Error';
+            });
+        }
+    </script>
+</body>
+</html>
