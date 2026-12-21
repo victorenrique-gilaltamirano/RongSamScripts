@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CNC Surfacing Path Generator</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Custom scrollbar for an industrial feel */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #171717; 
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #404040; 
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #525252; 
+        }
+    </style>
+</head>
+<body class="bg-neutral-900 text-neutral-300 font-sans min-h-screen p-4 md:p-8 selection:bg-orange-500 selection:text-white">
+
+    <div class="max-w-5xl mx-auto">
+        <header class="mb-8 border-b border-neutral-700 pb-4">
+            <h1 class="text-3xl md:text-4xl font-bold text-orange-500 mb-2 flex items-center">
+                <svg class="w-8 h-8 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+                Incremental Surfacing Generator
+            </h1>
+            <p class="text-neutral-400">Strictly increments only, separated by line, 2 decimal resolution.</p>
+        </header>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+            
+            <div class="bg-neutral-800 border border-neutral-700 rounded-xl p-6 shadow-2xl h-fit">
+                <h2 class="text-xl font-semibold text-white mb-6 border-b border-neutral-700 pb-2">Job Configuration</h2>
+                
+                <div class="space-y-5">
+                    <!-- Shape Dropdown -->
+                    <div>
+                        <label class="block text-sm font-medium text-neutral-400 mb-2">Surfacing Shape</label>
+                        <select id="shapeSelect" onchange="toggleShapeInputs()" class="w-full bg-neutral-900 border border-neutral-700 rounded-md py-2 px-3 text-white focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-colors appearance-none">
+                            <option value="rectangle">Rectangle (Zig-Zag)</option>
+                            <option value="circle">Circle (Spiral)</option>
+                        </select>
+                    </div>
+
+                    <!-- Common Tool Settings -->
+                    <div class="grid grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-sm font-medium text-neutral-400 mb-1">Tool Diameter (mm)</label>
+                            <input type="number" id="toolDia" value="12.00" step="0.1" min="0.1" class="w-full bg-neutral-900 border border-neutral-700 rounded-md py-2 px-3 text-white focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-colors">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-neutral-400 mb-1">Depth of Cut (Z mm)</label>
+                            <input type="number" id="cutDepth" value="0.20" step="0.05" min="0.01" class="w-full bg-neutral-900 border border-neutral-700 rounded-md py-2 px-3 text-white focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-colors">
+                        </div>
+                        <div class="col-span-2">
+                            <label class="block text-sm font-medium text-neutral-400 mb-1">Stepover (%)</label>
+                            <div class="flex items-center space-x-3">
+                                <input type="range" id="stepoverRange" value="80" min="10" max="100" class="w-full h-2 bg-neutral-700 rounded-lg appearance-none cursor-pointer" oninput="document.getElementById('stepoverVal').innerText = this.value + '%'">
+                                <span id="stepoverVal" class="text-white w-12 text-right">80%</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Rectangle Inputs -->
+                    <div id="rectInputs" class="grid grid-cols-2 gap-4 pt-4 border-t border-neutral-700">
+                        <div>
+                            <label class="block text-sm font-medium text-neutral-400 mb-1">Width (X mm)</label>
+                            <input type="number" id="rectWidth" value="100" step="1" min="1" class="w-full bg-neutral-900 border border-neutral-700 rounded-md py-2 px-3 text-white focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-colors">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-neutral-400 mb-1">Length (Y mm)</label>
+                            <input type="number" id="rectLength" value="100" step="1" min="1" class="w-full bg-neutral-900 border border-neutral-700 rounded-md py-2 px-3 text-white focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-colors">
+                        </div>
+                    </div>
+
+                    <!-- Circle Inputs -->
+                    <div id="circleInputs" class="hidden pt-4 border-t border-neutral-700">
+                        <div>
+                            <label class="block text-sm font-medium text-neutral-400 mb-1">Circle Diameter (mm)</label>
+                            <input type="number" id="circleDia" value="100" step="1" min="1" class="w-full bg-neutral-900 border border-neutral-700 rounded-md py-2 px-3 text-white focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-colors">
+                        </div>
+                    </div>
+
+                    <div class="bg-orange-950/40 border border-orange-900/50 p-4 rounded-md mt-4">
+                        <div class="flex">
+                            <svg class="w-5 h-5 text-orange-500 mr-3 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                            <div>
+                                <h3 class="text-sm font-medium text-orange-400 mb-1">Tool Starting Position</h3>
+                                <p id="startPositionLabel" class="text-xs text-neutral-300 leading-relaxed">
+                                    Zero the center of your tool exactly on the BOTTOM-LEFT corner of the workpiece, touching the top surface (Z=0).
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <button onclick="generateSequence()" class="w-full mt-6 bg-orange-600 hover:bg-orange-500 text-white font-bold py-3 px-4 rounded-md transition-colors shadow-lg active:scale-95">
+                        Generate Path Sequence
+                    </button>
+                </div>
+            </div>
+
+            <div class="bg-neutral-800 border border-neutral-700 rounded-xl p-6 shadow-2xl flex flex-col h-full">
+                <div class="flex justify-between items-center mb-4">
+                    <h2 class="text-xl font-semibold text-white">Output</h2>
+                    <button id="copyBtn" onclick="copyToClipboard()" class="flex items-center text-sm bg-neutral-700 hover:bg-neutral-600 text-white py-1.5 px-3 rounded transition-colors shadow-sm active:bg-neutral-800">
+                        <svg class="w-4 h-4 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"></path></svg>
+                        Copy to Clipboard
+                    </button>
+                </div>
+                
+                <textarea id="output" readonly class="flex-grow w-full bg-neutral-950 border border-neutral-700 rounded-md py-3 px-4 text-emerald-400 font-mono text-sm focus:outline-none resize-none h-96 lg:h-auto" placeholder="Generated sequence will appear here..."></textarea>
+                
+                <div class="mt-4 text-xs text-neutral-500 space-y-1">
+                    <p>• Starts from current XYZ position.</p>
+                    <p>• Only outputs axis moves $\ge$ 0.01mm. Zeros are skipped.</p>
+                    <p>• 1 axis per line.</p>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        // Toggle UI inputs based on chosen shape
+        function toggleShapeInputs() {
+            const shape = document.getElementById('shapeSelect').value;
+            const rectInputs = document.getElementById('rectInputs');
+            const circleInputs = document.getElementById('circleInputs');
+            const startLabel = document.getElementById('startPositionLabel');
+
+            if (shape === 'rectangle') {
+                rectInputs.classList.remove('hidden');
+                circleInputs.classList.add('hidden');
+                startLabel.innerText = "Zero the center of your tool exactly on the BOTTOM-LEFT corner of the workpiece, touching the top surface (Z=0).";
+            } else {
+                rectInputs.classList.add('hidden');
+                circleInputs.classList.remove('hidden');
+                startLabel.innerText = "Zero the center of your tool exactly at the CENTER of the circular workpiece, touching the top surface (Z=0).";
+            }
+        }
+
+        // Global variables for drift-compensated path generation
+        let sequence = [];
+        let outX = 0;
+        let outY = 0;
+        let outZ = 0;
+
+        /**
+         * Safely formats a number to 2 decimal places as a string.
+         * Explicitly replaces "-0.00" with "0.00" to prevent CNC controller errors.
+         */
+        function cleanDecimals(num) {
+            let str = num.toFixed(2);
+            if (str === "-0.00") return "0.00";
+            return str;
+        }
+
+        /**
+         * Tracks theoretical absolute position and outputs relative changes
+         * ONLY if they are >= 0.01 after rounding to 2 decimal places.
+         * Outputs each axis on a completely separate line.
+         * This prevents drifting dimensions over thousands of steps.
+         */
+        function gotoPoint(targetX, targetY, targetZ) {
+            // Find delta from our current *real outputted* location
+            let dx = targetX - outX;
+            let dy = targetY - outY;
+            let dz = targetZ - outZ;
+
+            // Round delta to exactly 2 decimal places for CNC logic
+            let rx = parseFloat(dx.toFixed(2));
+            let ry = parseFloat(dy.toFixed(2));
+            let rz = parseFloat(dz.toFixed(2));
+
+            // Check and append X axis separately
+            if (Math.abs(rx) >= 0.01) {
+                sequence.push(`X${cleanDecimals(rx)}`);
+                outX += rx; // Keep track of actual outputted position
+            }
+            // Check and append Y axis separately
+            if (Math.abs(ry) >= 0.01) {
+                sequence.push(`Y${cleanDecimals(ry)}`);
+                outY += ry;
+            }
+            // Check and append Z axis separately
+            if (Math.abs(rz) >= 0.01) {
+                sequence.push(`Z${cleanDecimals(rz)}`);
+                outZ += rz;
+            }
+        }
+
+        function generateSequence() {
+            // Reset state
+            sequence = [];
+            outX = 0;
+            outY = 0;
+            outZ = 0;
+
+            // Read Common Inputs
+            const shape = document.getElementById('shapeSelect').value;
+            const toolDia = parseFloat(document.getElementById('toolDia').value);
+            const depth = parseFloat(document.getElementById('cutDepth').value);
+            const stepoverPercent = parseFloat(document.getElementById('stepoverRange').value);
+            
+            if (isNaN(toolDia) || isNaN(depth) || toolDia <= 0 || depth <= 0) {
+                alert("Please enter valid positive numbers for Tool Diameter and Depth.");
+                return;
+            }
+
+            const step = toolDia * (stepoverPercent / 100);
+
+            // Step 1: Plunge down to depth
+            gotoPoint(0, 0, -depth);
+
+            if (shape === 'rectangle') {
+                const width = parseFloat(document.getElementById('rectWidth').value);
+                const length = parseFloat(document.getElementById('rectLength').value);
+                
+                if (isNaN(width) || isNaN(length) || width <= 0 || length <= 0) {
+                    alert("Please enter valid positive dimensions for the rectangle.");
+                    return;
+                }
+
+                let currentY = 0;
+                let isRightSide = false; // Tracks if the tool is currently at X=0 or X=Width
+
+                while (currentY < length) {
+                    // Sweep across X axis
+                    if (!isRightSide) {
+                        gotoPoint(width, currentY, -depth);
+                        isRightSide = true;
+                    } else {
+                        gotoPoint(0, currentY, -depth);
+                        isRightSide = false;
+                    }
+
+                    // Calculate stepover in Y
+                    let remY = length - currentY;
+                    let moveY = Math.min(step, remY);
+
+                    // Step Y if not at the end
+                    if (moveY > 0) {
+                        currentY += moveY;
+                        // Move Y without changing X
+                        gotoPoint(isRightSide ? width : 0, currentY, -depth);
+                    } else {
+                        break;
+                    }
+                }
+                
+                // Final Retract to Z=0
+                gotoPoint(isRightSide ? width : 0, currentY, 0);
+
+            } 
+            else if (shape === 'circle') {
+                const dia = parseFloat(document.getElementById('circleDia').value);
+                if (isNaN(dia) || dia <= 0) {
+                    alert("Please enter a valid positive diameter.");
+                    return;
+                }
+
+                const maxRadius = dia / 2;
+                let currentR = 0;
+                let theta = 0;
+                
+                // Spiral outward
+                // To prevent micro-stuttering on controllers, we target ~1mm segments along the perimeter
+                while (currentR < maxRadius) {
+                    // Dynamic angular step
+                    let dTheta = 1.0 / Math.max(currentR, 0.5);
+                    dTheta = Math.max(0.05, Math.min(0.5, dTheta)); // Clamp between safe angle limits
+                    
+                    theta += dTheta;
+                    
+                    // Archimedean spiral formula based on stepover per 360 degree revolution
+                    currentR = (step / (2 * Math.PI)) * theta; 
+
+                    if (currentR > maxRadius) {
+                        currentR = maxRadius; // Clamp to target outer radius
+                    }
+
+                    let nextX = currentR * Math.cos(theta);
+                    let nextY = currentR * Math.sin(theta);
+
+                    gotoPoint(nextX, nextY, -depth);
+                }
+
+                // Final Clean-up pass (One full circle at max radius)
+                let targetTheta = theta + (2 * Math.PI);
+                while (theta < targetTheta) {
+                    let dTheta = 1.0 / Math.max(maxRadius, 0.5);
+                    dTheta = Math.max(0.05, Math.min(0.5, dTheta));
+                    
+                    theta += dTheta;
+                    
+                    if (theta > targetTheta) {
+                        theta = targetTheta;
+                    }
+
+                    let nextX = maxRadius * Math.cos(theta);
+                    let nextY = maxRadius * Math.sin(theta);
+
+                    gotoPoint(nextX, nextY, -depth);
+                }
+
+                // Final Retract to Z=0
+                gotoPoint(maxRadius * Math.cos(theta), maxRadius * Math.sin(theta), 0);
+            }
+
+            // Output to textarea
+            document.getElementById('output').value = sequence.join('\n');
+        }
+
+        function copyToClipboard() {
+            const textarea = document.getElementById('output');
+            if (!textarea.value) return;
+
+            textarea.select();
+            textarea.setSelectionRange(0, 99999); // Ensure it works on mobile devices
+
+            try {
+                document.execCommand('copy');
+                const btn = document.getElementById('copyBtn');
+                const originalHTML = btn.innerHTML;
+                
+                // Show success feedback UI state
+                btn.innerHTML = `<svg class="w-4 h-4 mr-1.5 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg> Copied!`;
+                btn.classList.add('bg-neutral-700');
+                btn.classList.remove('bg-neutral-600');
+                
+                // Restore button state after 2s
+                setTimeout(() => {
+                    btn.innerHTML = originalHTML;
+                }, 2000);
+            } catch (err) {
+                console.error('Fallback: Oops, unable to copy', err);
+            }
+        }
+        
+        // Initialize appropriate state on window load
+        window.onload = function() {
+            toggleShapeInputs();
+        }
+    </script>
+</body>
+</html>
