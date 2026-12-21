@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Circle from 3 Points Calculator & Visualizer</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            max-width: 700px;
+            margin: 40px auto;
+            padding: 20px;
+            background-color: #f5f7fa;
+            color: #333;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+        }
+        h2 {
+            margin-top: 0;
+            color: #1a202c;
+            border-bottom: 2px solid #edf2f7;
+            padding-bottom: 10px;
+        }
+        .point-input {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 15px;
+            align-items: center;
+        }
+        .point-label {
+            font-weight: bold;
+            width: 70px;
+        }
+        label {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            font-size: 14px;
+        }
+        input[type="number"] {
+            width: 100px;
+            padding: 8px;
+            border: 1px solid #cbd5e0;
+            border-radius: 6px;
+            font-size: 14px;
+        }
+        button {
+            width: 100%;
+            padding: 12px;
+            background-color: #3182ce;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: background-color 0.2s;
+            margin-top: 10px;
+            margin-bottom: 20px;
+        }
+        button:hover {
+            background-color: #2b6cb0;
+        }
+        .results {
+            margin-bottom: 25px;
+            padding: 20px;
+            background-color: #f7fafc;
+            border-left: 4px solid #3182ce;
+            border-radius: 4px;
+            display: none;
+        }
+        .error {
+            color: #e53e3e;
+            background-color: #fff5f5;
+            border-left-color: #e53e3e;
+        }
+        .results p {
+            margin: 8px 0;
+            font-size: 16px;
+        }
+        .value {
+            font-weight: bold;
+            color: #2d3748;
+        }
+        .canvas-container {
+            display: flex;
+            justify-content: center;
+            margin-top: 20px;
+        }
+        canvas {
+            border: 1px solid #e2e8f0;
+            background-color: #fafbfc;
+            border-radius: 8px;
+            display: none;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>Circle Visualizer & Calculator</h2>
+    <p>Enter the X and Y coordinates for three distinct points:</p>
+    
+    <!-- Point 1 -->
+    <div class="point-input">
+        <span class="point-label">Point 1:</span>
+        <label>X <input type="number" id="x1" value="100" step="any"></label>
+        <label>Y <input type="number" id="y1" value="100" step="any"></label>
+    </div>
+
+    <!-- Point 2 -->
+    <div class="point-input">
+        <span class="point-label">Point 2:</span>
+        <label>X <input type="number" id="x2" value="200" step="any"></label>
+        <label>Y <input type="number" id="y2" value="350" step="any"></label>
+    </div>
+
+    <!-- Point 3 -->
+    <div class="point-input">
+        <span class="point-label">Point 3:</span>
+        <label>X <input type="number" id="x3" value="400" step="any"></label>
+        <label>Y <input type="number" id="y3" value="200" step="any"></label>
+    </div>
+
+    <button onclick="calculateCircle()">Calculate & Draw Circle</button>
+
+    <!-- Results Display -->
+    <div id="resultBox" class="results"></div>
+
+    <!-- Visual Canvas -->
+    <div class="canvas-container">
+        <canvas id="circleCanvas" width="500" height="500"></canvas>
+    </div>
+</div>
+
+<script>
+function calculateCircle() {
+    // 1. Get input values
+    const x1 = parseFloat(document.getElementById('x1').value);
+    const y1 = parseFloat(document.getElementById('y1').value);
+    const x2 = parseFloat(document.getElementById('x2').value);
+    const y2 = parseFloat(document.getElementById('y2').value);
+    const x3 = parseFloat(document.getElementById('x3').value);
+    const y3 = parseFloat(document.getElementById('y3').value);
+
+    const resultBox = document.getElementById('resultBox');
+    const canvas = document.getElementById('circleCanvas');
+    const ctx = canvas.getContext('2d');
+
+    // Hide canvas by default during errors
+    canvas.style.display = "none";
+
+    // 2. Check for collinearity (determinant)
+    const d = 2 * (x1 * (y2 - y3) + x2 * (y3 - y1) + x3 * (y1 - y2));
+
+    if (Math.abs(d) < 0.000001) {
+        resultBox.style.display = "block";
+        resultBox.classList.add('error');
+        resultBox.innerHTML = "<p><strong>Error:</strong> The points are collinear or identical. A unique circle cannot be formed.</p>";
+        return;
+    }
+
+    // Reset error class
+    resultBox.classList.remove('error');
+
+    // 3. Calculate Center (h, k)
+    const r1 = x1*x1 + y1*y1;
+    const r2 = x2*x2 + y2*y2;
+    const r3 = x3*x3 + y3*y3;
+
+    const h = (r1 * (y2 - y3) + r2 * (y3 - y1) + r3 * (y1 - y2)) / d;
+    const k = (r1 * (x3 - x2) + r2 * (x1 - x3) + r3 * (x2 - x1)) / d;
+
+    // 4. Calculate Radius and Diameter
+    const radius = Math.sqrt(Math.pow(x1 - h, 2) + Math.pow(y1 - k, 2));
+    const diameter = radius * 2;
+
+    // 5. Update numerical results text
+    resultBox.innerHTML = `
+        <p><strong>Center (h, k):</strong> (<span class="value">${roundValue(h)}</span>, <span class="value">${roundValue(k)}</span>)</p>
+        <p><strong>Radius (r):</strong> <span class="value">${roundValue(radius)}</span></p>
+        <p><strong>Diameter (d):</strong> <span class="value">${roundValue(diameter)}</span></p>
+    `;
+    resultBox.style.display = "block";
+
+    // 6. Draw on Canvas
+    canvas.style.display = "block";
+    drawGraphics(ctx, canvas.width, canvas.height, x1, y1, x2, y2, x3, y3, h, k, radius);
+}
+
+function drawGraphics(ctx, width, height, x1, y1, x2, y2, x3, y3, h, k, radius) {
+    // Clear canvas
+    ctx.clearRect(0, 0, width, height);
+
+    // Group all coordinates to calculate an adaptive bounding box
+    const points = [{x: x1, y: y1}, {x: x2, y: y2}, {x: x3, y: y3}, {x: h - radius, y: k - radius}, {x: h + radius, y: k + radius}];
+    
+    const minX = Math.min(...points.map(p => p.x));
+    const maxX = Math.max(...points.map(p => p.x));
+    const minY = Math.min(...points.map(p => p.y));
+    const maxY = Math.max(...points.map(p => p.y));
+
+    // Add padding around the circle elements so it fits comfortably inside the 500x500 window
+    const dataWidth = maxX - minX;
+    const dataHeight = maxY - minY;
+    const padding = Math.max(dataWidth, dataHeight) * 0.15 || 20;
+
+    const finalMinX = minX - padding;
+    const finalMaxX = maxX + padding;
+    const finalMinY = minY - padding;
+    const finalMaxY = maxY + padding;
+
+    const finalWidth = finalMaxX - finalMinX;
+    const finalHeight = finalMaxY - finalMinY;
+
+    // Scale uniform mapping factor to keep exact circle proportion ratio (no oval distortion)
+    const scale = Math.min(width / finalWidth, height / finalHeight);
+
+    // Coordinate mapping helper function
+    function mapX(x) { return (x - finalMinX) * scale + (width - finalWidth * scale) / 2; }
+    function mapY(y) { return height - ((y - finalMinY) * scale + (height - finalHeight * scale) / 2); } // Invert Y so positive is up
+
+    // Draw Grid Lines (Subtle)
+    ctx.strokeStyle = "#edf2f7";
+    ctx.lineWidth = 1;
+    for (let i = 0; i <= width; i += 40) {
+        ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, height); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(width, i); ctx.stroke();
+    }
+
+    // Draw the calculated Circle
+    ctx.beginPath();
+    ctx.arc(mapX(h), mapY(k), radius * scale, 0, 2 * Math.PI);
+    ctx.strokeStyle = "#3182ce";
+    ctx.lineWidth = 3;
+    ctx.fillStyle = "rgba(49, 130, 206, 0.04)";
+    ctx.fill();
+    ctx.stroke();
+
+    // Draw Center Point (Crosshair)
+    ctx.strokeStyle = "#e53e3e";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(mapX(h) - 6, mapY(k)); ctx.lineTo(mapX(h) + 6, mapY(k));
+    ctx.moveTo(mapX(h), mapY(k) - 6); ctx.lineTo(mapX(h), mapY(k) + 6);
+    ctx.stroke();
+
+    // Draw the 3 user Input Points
+    const inputPoints = [{x:x1, y:y1, label:"P1"}, {x:x2, y:y2, label:"P2"}, {x:x3, y:y3, label:"P3"}];
+    inputPoints.forEach(p => {
+        ctx.beginPath();
+        ctx.arc(mapX(p.x), mapY(p.y), 6, 0, 2 * Math.PI);
+        ctx.fillStyle = "#2b6cb0";
+        ctx.fill();
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Labels
+        ctx.fillStyle = "#4a5568";
+        ctx.font = "bold 12px sans-serif";
+        ctx.fillText(p.label, mapX(p.x) + 10, mapY(p.y) - 5);
+    });
+}
+
+function roundValue(num) {
+    return Number(num.toFixed(4));
+}
+
+// Run once automatically on load to show standard initial placeholder values
+window.onload = calculateCircle;
+</script>
+
+</body>
+</html>
