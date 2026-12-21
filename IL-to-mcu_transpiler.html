@@ -1,0 +1,910 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mitsubishi FX IL to Microcontroller Transpiler (Octal X/Y)</title>
+<style>
+  :root {
+    --bg: #12151a;
+    --panel: #1b2028;
+    --border: #2e3642;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --accent-hover: #0284c7;
+    --code-bg: #0d1015;
+    --green: #4ade80;
+    --amber: #fbbf24;
+    --red: #f87171;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 16px;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+  }
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 16px;
+  }
+  h1 {
+    font-size: 1.2rem;
+    margin: 0;
+    color: var(--accent);
+    letter-spacing: 0.3px;
+  }
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+  }
+  select, button, input[type="number"] {
+    background: var(--panel);
+    color: var(--text);
+    border: 1px solid var(--border);
+    padding: 8px 12px;
+    border-radius: 6px;
+    font-size: 0.9rem;
+  }
+  button {
+    cursor: pointer;
+    font-weight: 600;
+    transition: background 0.15s, border-color 0.15s, color 0.15s;
+  }
+  button.primary {
+    background: var(--accent);
+    color: #091017;
+    border-color: var(--accent);
+  }
+  button.primary:hover { background: var(--accent-hover); color: #fff; }
+  button.secondary:hover { background: #262d38; }
+  button.danger {
+    color: var(--red);
+    border-color: rgba(248, 113, 113, 0.4);
+  }
+  button.danger:hover {
+    background: rgba(248, 113, 113, 0.14);
+    border-color: var(--red);
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: 1fr 1.35fr;
+    gap: 16px;
+    flex: 1;
+  }
+  @media (max-width: 960px) { .grid { grid-template-columns: 1fr; } }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .card-header {
+    padding: 10px 14px;
+    background: rgba(255,255,255,0.03);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--muted);
+  }
+  textarea {
+    width: 100%;
+    flex: 1;
+    min-height: 360px;
+    background: var(--code-bg);
+    color: var(--green);
+    border: none;
+    padding: 14px;
+    font-family: "Consolas", "Fira Code", monospace;
+    font-size: 0.92rem;
+    line-height: 1.5;
+    resize: vertical;
+    outline: none;
+  }
+  pre {
+    margin: 0;
+    padding: 14px;
+    background: var(--code-bg);
+    color: #e2e8f0;
+    font-family: "Consolas", "Fira Code", monospace;
+    font-size: 0.86rem;
+    line-height: 1.45;
+    overflow: auto;
+    flex: 1;
+    max-height: 620px;
+  }
+  .options-bar {
+    padding: 10px 14px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    align-items: center;
+    font-size: 0.82rem;
+    color: var(--muted);
+  }
+  .options-bar label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+  }
+  .mapping-box {
+    padding: 10px 14px;
+    border-top: 1px solid var(--border);
+    background: #151920;
+    font-size: 0.82rem;
+    max-height: 240px;
+    overflow-y: auto;
+  }
+  .mapping-box table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 6px;
+  }
+  .mapping-box th, .mapping-box td {
+    text-align: left;
+    padding: 4px 8px;
+    border-bottom: 1px solid var(--border);
+  }
+  .mapping-box th { color: var(--accent); }
+  .status {
+    font-size: 0.82rem;
+    padding: 6px 14px;
+    background: #10141a;
+    border-top: 1px solid var(--border);
+    color: var(--amber);
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Mitsubishi FX IL &rarr; MCU Code Transpiler (Octal X/Y)</h1>
+  <div class="controls">
+    <select id="targetMcu" title="Select Target Microcontroller">
+      <option value="uno">Arduino Uno - ATmega328P (8 inputs, 8 outputs)</option>
+      <option value="mega">Arduino Mega 2560 (16 inputs, 16 outputs)</option>
+      <option value="stm32">STM32F103C8T6 Blue Pill (10 inputs, 10 outputs)</option>
+      <option value="stm32zet6">STM32F103ZET6 High-Density (32 inputs, 32 outputs)</option>
+      <option value="8051">STC89C52 - Keil C51 (8 inputs, 8 outputs)</option>
+    </select>
+    <button class="secondary" onclick="loadSample()">Load Sample IL</button>
+    <button class="danger" onclick="clearAll()">Clear All</button>
+    <button class="primary" onclick="transpile()">Generate Code</button>
+    <button class="secondary" onclick="copyCode()">Copy Output</button>
+  </div>
+</header>
+
+<div class="grid">
+  <!-- Left Panel: IL Input -->
+  <div class="card">
+    <div class="card-header">
+      <span>MITSUBISHI FX INSTRUCTION LIST (OCTAL X/Y)</span>
+      <span>X/Y: Octal (0-7, 10-17...) | M/T/C: Decimal</span>
+    </div>
+    <textarea id="ilInput" spellcheck="false" placeholder="Enter Mitsubishi IL instructions here (e.g., LD X0, AND X10, OUT Y17)..."></textarea>
+    <div class="options-bar">
+      <label><input type="checkbox" id="activeLowInputs" checked> Active-LOW Inputs (NPN / Pull-Up)</label>
+      <label><input type="checkbox" id="activeLowOutputs"> Active-LOW Outputs (Relay Board)</label>
+      <label>Scan Delay (ms): <input type="number" id="scanDelay" value="1" min="0" max="100" style="width:65px;padding:4px 6px;"></label>
+    </div>
+    <div class="mapping-box" id="pinMapContainer">
+      <strong>Detected I/O &amp; Hardware Pin Mapping:</strong>
+      <div id="pinMapTable" style="color:var(--muted); margin-top:4px;">Click "Generate Code" to view pin assignments.</div>
+    </div>
+  </div>
+
+  <!-- Right Panel: Generated C/C++ Code -->
+  <div class="card">
+    <div class="card-header">
+      <span id="outputTitle">GENERATED FIRMWARE CODE</span>
+      <span id="lineCount">0 lines</span>
+    </div>
+    <pre id="codeOutput">// Click "Generate Code" to compile Mitsubishi IL into C/C++...</pre>
+    <div class="status" id="statusBar">Ready.</div>
+  </div>
+</div>
+
+<script>
+const SAMPLE_IL = `// Motor Start/Stop with Auto-Timer, Cycle Counter & Octal I/O
+LD X0          // Start Button (Octal X0 -> Index 0)
+OR Y0          // Seal-in latch (Octal Y0 -> Index 0)
+ANI X1         // Stop Button (Octal X1 -> Index 1)
+ANI T0         // Cut off when Timer T0 finishes
+OUT Y0         // Main Contactor
+
+// 5.0 Second Run Timer (T0 K50 = 50 * 100ms)
+LD Y0
+OUT T0 K50
+
+// Count completed cycles on falling edge of Y0
+LDF Y0
+OUT C0 K5
+
+// Alarm Lamp on Octal Y10 (Index 8) when 5 cycles reached
+LD C0
+SET Y10
+
+// Reset Counter & Alarm via Octal X10 (Index 8)
+LD X10
+RST C0
+RST Y10
+END`;
+
+const PIN_TABLES = {
+  uno: {
+    name: "Arduino Uno (ATmega328P)",
+    inputs:  ["2", "3", "4", "5", "6", "7", "A0", "A1"],
+    outputs: ["8", "9", "10", "11", "12", "A2", "A3", "A4"]
+  },
+  mega: {
+    name: "Arduino Mega 2560",
+    inputs:  ["22","23","24","25","26","27","28","29","30","31","32","33","34","35","36","37"],
+    outputs: ["38","39","40","41","42","43","44","45","46","47","48","49","50","51","52","53"]
+  },
+  stm32: {
+    name: "STM32F103C8T6 Blue Pill (STM32duino)",
+    inputs:  ["PB12", "PB13", "PB14", "PB15", "PA8", "PA9", "PA10", "PB5", "PB6", "PB7"],
+    outputs: ["PA0", "PA1", "PA2", "PA3", "PA4", "PA5", "PA6", "PA7", "PB0", "PB1"]
+  },
+  stm32zet6: {
+    name: "STM32F103ZET6 High-Density (STM32duino)",
+    inputs:  [
+      "PE0","PE1","PE2","PE3","PE4","PE5","PE6","PE7",
+      "PE8","PE9","PE10","PE11","PE12","PE13","PE14","PE15",
+      "PF0","PF1","PF2","PF3","PF4","PF5","PF6","PF7",
+      "PF8","PF9","PF10","PF11","PF12","PF13","PF14","PF15"
+    ],
+    outputs: [
+      "PD0","PD1","PD2","PD3","PD4","PD5","PD6","PD7",
+      "PD8","PD9","PD10","PD11","PD12","PD13","PD14","PD15",
+      "PG0","PG1","PG2","PG3","PG4","PG5","PG6","PG7",
+      "PG8","PG9","PG10","PG11","PG12","PG13","PG14","PG15"
+    ]
+  },
+  8051: {
+    name: "STC89C52 (Keil C51)",
+    inputs:  ["P1^0", "P1^1", "P1^2", "P1^3", "P1^4", "P1^5", "P1^6", "P1^7"],
+    outputs: ["P2^0", "P2^1", "P2^2", "P2^3", "P2^4", "P2^5", "P2^6", "P2^7"]
+  }
+};
+
+function loadSample() {
+  document.getElementById("ilInput").value = SAMPLE_IL;
+  transpile();
+}
+
+function clearAll() {
+  document.getElementById("ilInput").value = "";
+  document.getElementById("codeOutput").textContent = '// Workspace cleared. Enter Mitsubishi IL instructions and click "Generate Code"...';
+  document.getElementById("outputTitle").textContent = "GENERATED FIRMWARE CODE";
+  document.getElementById("lineCount").textContent = "0 lines";
+  document.getElementById("pinMapTable").innerHTML = '<span style="color:var(--muted);">Click "Generate Code" to view pin assignments.</span>';
+  setStatus("Cleared. Ready for a new project.", "var(--accent)");
+}
+
+function copyCode() {
+  const code = document.getElementById("codeOutput").textContent;
+  navigator.clipboard.writeText(code).then(() => {
+    setStatus("Code copied to clipboard.", "var(--green)");
+  });
+}
+
+function setStatus(msg, color = "var(--amber)") {
+  const sb = document.getElementById("statusBar");
+  sb.textContent = msg;
+  sb.style.color = color;
+}
+
+// Parse operand: X and Y use Octal (0-7, 10-17...); M, T, C use Decimal
+function parseOperand(opnd) {
+  if (!opnd || opnd.length < 2) return { valid: false };
+  const type = opnd.charAt(0);
+  const numStr = opnd.slice(1);
+
+  if (type === "X" || type === "Y") {
+    if (!/^[0-7]+$/.test(numStr)) {
+      return { valid: false, type, raw: opnd, reason: `Invalid octal address "${opnd}" (digits 8 and 9 do not exist in Mitsubishi X/Y)` };
+    }
+    const index = parseInt(numStr, 8);
+    return { valid: true, type, index, label: `${type}${numStr}` };
+  }
+
+  if (type === "M" || type === "T" || type === "C") {
+    if (!/^\d+$/.test(numStr)) {
+      return { valid: false, type, raw: opnd, reason: `Invalid decimal address "${opnd}"` };
+    }
+    const index = parseInt(numStr, 10);
+    return { valid: true, type, index, label: `${type}${index}` };
+  }
+
+  return { valid: false };
+}
+
+function parseIL(rawText) {
+  const lines = rawText.split(/\r?\n/);
+  const instructions = [];
+
+  lines.forEach((rawLine, idx) => {
+    let clean = rawLine.replace(/\/\/.*$/, "").replace(/;.*$/, "").replace(/\(\*.*?\*\)/g, "").trim();
+    if (!clean) return;
+
+    // Optional step number prefix
+    clean = clean.replace(/^\d+\s+/, "");
+
+    const parts = clean.toUpperCase().split(/\s+/);
+    const op = parts[0];
+    const arg1 = parts[1] || null;
+    const arg2 = parts[2] || null;
+
+    instructions.push({ lineNum: idx + 1, op, arg1, arg2, raw: clean });
+  });
+
+  return { instructions };
+}
+
+function refBit(opnd, usePrev = false) {
+  const p = parseOperand(opnd);
+  if (!p.valid) return "0";
+  const { type, index } = p;
+
+  if (type === "X") return usePrev ? `X_prev[${index}]` : `X[${index}]`;
+  if (type === "Y") return usePrev ? `Y_prev[${index}]` : `Y[${index}]`;
+  if (type === "M") return usePrev ? `M_prev[${index}]` : `M[${index}]`;
+  if (type === "T") return usePrev ? `T_prev[${index}]` : `T_done[${index}]`;
+  if (type === "C") return usePrev ? `C_prev[${index}]` : `C_done[${index}]`;
+  return "0";
+}
+
+function parseKValue(kStr) {
+  if (!kStr) return 0;
+  if (kStr.startsWith("K") || kStr.startsWith("H")) {
+    return parseInt(kStr.slice(1), kStr.startsWith("H") ? 16 : 10) || 0;
+  }
+  return parseInt(kStr, 10) || 0;
+}
+
+function transpile() {
+  const raw = document.getElementById("ilInput").value;
+  const mcu = document.getElementById("targetMcu").value;
+  const activeLowIn = document.getElementById("activeLowInputs").checked;
+  const activeLowOut = document.getElementById("activeLowOutputs").checked;
+  const scanDelay = parseInt(document.getElementById("scanDelay").value, 10) || 0;
+
+  const { instructions } = parseIL(raw);
+  if (instructions.length === 0) {
+    setStatus("No valid IL instructions found.", "var(--red)");
+    return;
+  }
+
+  const usedX = new Set();
+  const usedY = new Set();
+  const usedM = new Set();
+  const usedT = new Map();
+  const usedC = new Map();
+  const warnings = [];
+
+  instructions.forEach(inst => {
+    [inst.arg1, inst.arg2].forEach(arg => {
+      if (!arg || arg.startsWith("K") || arg.startsWith("H")) return;
+      const p = parseOperand(arg);
+      if (!p.valid) {
+        if (p.reason) warnings.push(`Line ${inst.lineNum}: ${p.reason}`);
+        return;
+      }
+      if (p.type === "X") usedX.add(p.index);
+      if (p.type === "Y") usedY.add(p.index);
+      if (p.type === "M") usedM.add(p.index);
+      if (p.type === "T" && !usedT.has(p.index)) usedT.set(p.index, 0);
+      if (p.type === "C" && !usedC.has(p.index)) usedC.set(p.index, 0);
+    });
+
+    if (inst.op === "OUT" && inst.arg1) {
+      const p = parseOperand(inst.arg1);
+      if (p.valid && p.type === "T") {
+        usedT.set(p.index, parseKValue(inst.arg2) * 100);
+      } else if (p.valid && p.type === "C") {
+        usedC.set(p.index, parseKValue(inst.arg2));
+      }
+    }
+  });
+
+  const sortedX = Array.from(usedX).sort((a, b) => a - b);
+  const sortedY = Array.from(usedY).sort((a, b) => a - b);
+  const pinCfg = PIN_TABLES[mcu];
+
+  const maxXIndex = sortedX.length ? Math.max(...sortedX) : -1;
+  const maxYIndex = sortedY.length ? Math.max(...sortedY) : -1;
+
+  if (maxXIndex >= pinCfg.inputs.length) {
+    warnings.push(`Warning: Octal X${maxXIndex.toString(8)} requires input slot ${maxXIndex + 1}, but ${pinCfg.name} supports ${pinCfg.inputs.length} inputs.`);
+  }
+  if (maxYIndex >= pinCfg.outputs.length) {
+    warnings.push(`Warning: Octal Y${maxYIndex.toString(8)} requires output slot ${maxYIndex + 1}, but ${pinCfg.name} supports ${pinCfg.outputs.length} outputs.`);
+  }
+
+  const maxX = maxXIndex >= 0 ? maxXIndex + 1 : 1;
+  const maxY = maxYIndex >= 0 ? maxYIndex + 1 : 1;
+  const maxM = usedM.size ? Math.max(...usedM) + 1 : 1;
+  const maxT = usedT.size ? Math.max(...usedT.keys()) + 1 : 0;
+  const maxC = usedC.size ? Math.max(...usedC.keys()) + 1 : 0;
+
+  const logicLines = [];
+
+  instructions.forEach(inst => {
+    const { op, arg1, arg2, lineNum } = inst;
+
+    switch (op) {
+      case "LD":
+        logicLines.push(`  sp++; acc[sp] = ${refBit(arg1)}; // LD ${arg1}`);
+        break;
+      case "LDI":
+        logicLines.push(`  sp++; acc[sp] = !${refBit(arg1)}; // LDI ${arg1}`);
+        break;
+      case "AND":
+        logicLines.push(`  acc[sp] = acc[sp] && ${refBit(arg1)}; // AND ${arg1}`);
+        break;
+      case "ANI":
+        logicLines.push(`  acc[sp] = acc[sp] && !${refBit(arg1)}; // ANI ${arg1}`);
+        break;
+      case "OR":
+        logicLines.push(`  acc[sp] = acc[sp] || ${refBit(arg1)}; // OR ${arg1}`);
+        break;
+      case "ORI":
+        logicLines.push(`  acc[sp] = acc[sp] || !${refBit(arg1)}; // ORI ${arg1}`);
+        break;
+
+      // Edge-triggered Contacts
+      case "LDP":
+        logicLines.push(`  sp++; acc[sp] = (${refBit(arg1)} && !${refBit(arg1, true)}); // LDP ${arg1}`);
+        break;
+      case "LDF":
+        logicLines.push(`  sp++; acc[sp] = (!${refBit(arg1)} && ${refBit(arg1, true)}); // LDF ${arg1}`);
+        break;
+      case "ANDP":
+        logicLines.push(`  acc[sp] = acc[sp] && (${refBit(arg1)} && !${refBit(arg1, true)}); // ANDP ${arg1}`);
+        break;
+      case "ANDF":
+        logicLines.push(`  acc[sp] = acc[sp] && (!${refBit(arg1)} && ${refBit(arg1, true)}); // ANDF ${arg1}`);
+        break;
+      case "ORP":
+        logicLines.push(`  acc[sp] = acc[sp] || (${refBit(arg1)} && !${refBit(arg1, true)}); // ORP ${arg1}`);
+        break;
+      case "ORF":
+        logicLines.push(`  acc[sp] = acc[sp] || (!${refBit(arg1)} && ${refBit(arg1, true)}); // ORF ${arg1}`);
+        break;
+
+      // Block Stack Instructions
+      case "ANB":
+        logicLines.push(`  if (sp > 0) { acc[sp - 1] = acc[sp - 1] && acc[sp]; sp--; } // ANB`);
+        break;
+      case "ORB":
+        logicLines.push(`  if (sp > 0) { acc[sp - 1] = acc[sp - 1] || acc[sp]; sp--; } // ORB`);
+        break;
+      case "MPS":
+        logicLines.push(`  msp++; mstack[msp] = acc[sp]; // MPS`);
+        break;
+      case "MRD":
+        logicLines.push(`  acc[sp] = mstack[msp]; // MRD`);
+        break;
+      case "MPP":
+        logicLines.push(`  acc[sp] = mstack[msp]; if (msp >= 0) msp--; // MPP`);
+        break;
+      case "INV":
+        logicLines.push(`  acc[sp] = !acc[sp]; // INV`);
+        break;
+
+      // Outputs, Timers, Counters
+      case "OUT": {
+        const p = parseOperand(arg1);
+        if (!p.valid) break;
+        const { type, index } = p;
+        if (type === "Y" || type === "M") {
+          logicLines.push(`  ${type}[${index}] = acc[sp]; // OUT ${arg1}`);
+        } else if (type === "T") {
+          const presetMs = parseKValue(arg2) * 100;
+          logicLines.push(`  // OUT ${arg1} ${arg2 || "K0"} (${presetMs} ms)`);
+          logicLines.push(`  if (acc[sp]) {`);
+          logicLines.push(`    if (!T_timing[${index}]) { T_timing[${index}] = 1; T_start[${index}] = now_ms; }`);
+          logicLines.push(`    if ((now_ms - T_start[${index}]) >= ${presetMs}UL) { T_done[${index}] = 1; }`);
+          logicLines.push(`  } else {`);
+          logicLines.push(`    T_timing[${index}] = 0; T_done[${index}] = 0;`);
+          logicLines.push(`  }`);
+        } else if (type === "C") {
+          const presetCnt = parseKValue(arg2);
+          logicLines.push(`  // OUT ${arg1} ${arg2 || "K0"} (Count ${presetCnt})`);
+          logicLines.push(`  if (acc[sp] && !C_in_prev[${index}]) {`);
+          logicLines.push(`    if (C_val[${index}] < ${presetCnt}) C_val[${index}]++;`);
+          logicLines.push(`    if (C_val[${index}] >= ${presetCnt}) C_done[${index}] = 1;`);
+          logicLines.push(`  }`);
+          logicLines.push(`  C_in_prev[${index}] = acc[sp];`);
+        }
+        break;
+      }
+
+      case "SET": {
+        const p = parseOperand(arg1);
+        if (!p.valid) break;
+        if (p.type === "Y" || p.type === "M") {
+          logicLines.push(`  if (acc[sp]) ${p.type}[${p.index}] = 1; // SET ${arg1}`);
+        }
+        break;
+      }
+
+      case "RST": {
+        const p = parseOperand(arg1);
+        if (!p.valid) break;
+        if (p.type === "Y" || p.type === "M") {
+          logicLines.push(`  if (acc[sp]) ${p.type}[${p.index}] = 0; // RST ${arg1}`);
+        } else if (p.type === "T") {
+          logicLines.push(`  if (acc[sp]) { T_timing[${p.index}] = 0; T_done[${p.index}] = 0; } // RST ${arg1}`);
+        } else if (p.type === "C") {
+          logicLines.push(`  if (acc[sp]) { C_val[${p.index}] = 0; C_done[${p.index}] = 0; } // RST ${arg1}`);
+        }
+        break;
+      }
+
+      case "PLS": {
+        const p = parseOperand(arg1);
+        if (!p.valid) break;
+        if (p.type === "Y" || p.type === "M") {
+          logicLines.push(`  ${p.type}[${p.index}] = (acc[sp] && !pls_prev_${p.type}${p.index}); pls_prev_${p.type}${p.index} = acc[sp]; // PLS ${arg1}`);
+        }
+        break;
+      }
+
+      case "PLF": {
+        const p = parseOperand(arg1);
+        if (!p.valid) break;
+        if (p.type === "Y" || p.type === "M") {
+          logicLines.push(`  ${p.type}[${p.index}] = (!acc[sp] && pls_prev_${p.type}${p.index}); pls_prev_${p.type}${p.index} = acc[sp]; // PLF ${arg1}`);
+        }
+        break;
+      }
+
+      case "NOP":
+        logicLines.push(`  // NOP`);
+        break;
+
+      case "END":
+        logicLines.push(`  // END OF PLC SCAN`);
+        break;
+
+      default:
+        warnings.push(`Line ${lineNum}: Unsupported instruction "${op}" ignored.`);
+        logicLines.push(`  // [UNSUPPORTED] ${inst.raw}`);
+    }
+  });
+
+  const plsFlags = [];
+  instructions.forEach(inst => {
+    if ((inst.op === "PLS" || inst.op === "PLF") && inst.arg1) {
+      const p = parseOperand(inst.arg1);
+      if (p.valid && (p.type === "Y" || p.type === "M")) {
+        const name = `pls_prev_${p.type}${p.index}`;
+        if (!plsFlags.includes(name)) plsFlags.push(name);
+      }
+    }
+  });
+
+  renderPinMap(sortedX, sortedY, usedM, usedT, usedC, pinCfg);
+
+  let outputCode = "";
+  if (mcu === "8051") {
+    outputCode = build8051Code({
+      sortedX, sortedY, maxX, maxY, maxM, maxT, maxC,
+      activeLowIn, activeLowOut, scanDelay, pinCfg, logicLines, plsFlags
+    });
+  } else {
+    outputCode = buildArduinoStm32Code({
+      mcu, sortedX, sortedY, maxX, maxY, maxM, maxT, maxC,
+      activeLowIn, activeLowOut, scanDelay, pinCfg, logicLines, plsFlags
+    });
+  }
+
+  document.getElementById("codeOutput").textContent = outputCode;
+  document.getElementById("outputTitle").textContent = `GENERATED FIRMWARE: ${pinCfg.name.toUpperCase()}`;
+  document.getElementById("lineCount").textContent = `${outputCode.split("\n").length} lines`;
+
+  if (warnings.length > 0) {
+    setStatus(warnings.join(" | "), "var(--amber)");
+  } else {
+    setStatus(`Successfully transpiled ${instructions.length} IL instructions (Octal X/Y) for ${pinCfg.name}.`, "var(--green)");
+  }
+}
+
+function renderPinMap(sortedX, sortedY, usedM, usedT, usedC, pinCfg) {
+  const container = document.getElementById("pinMapTable");
+  let rows = "";
+
+  // Map directly by 0-based octal slot index (X0->0, X7->7, X10->8, X17->15...)
+  sortedX.forEach(xIdx => {
+    const octLabel = `X${xIdx.toString(8)}`;
+    const pin = pinCfg.inputs[xIdx] || "UNMAPPED";
+    rows += `<tr><td><strong>${octLabel}</strong> <span style="color:var(--muted)">(X[${xIdx}])</span></td><td>Digital Input (Octal)</td><td><code>${pin}</code></td></tr>`;
+  });
+  sortedY.forEach(yIdx => {
+    const octLabel = `Y${yIdx.toString(8)}`;
+    const pin = pinCfg.outputs[yIdx] || "UNMAPPED";
+    rows += `<tr><td><strong>${octLabel}</strong> <span style="color:var(--muted)">(Y[${yIdx}])</span></td><td>Digital Output (Octal)</td><td><code>${pin}</code></td></tr>`;
+  });
+  Array.from(usedM).sort((a,b)=>a-b).forEach(mIdx => {
+    rows += `<tr><td><strong>M${mIdx}</strong></td><td>Internal Relay</td><td>RAM Bit <code>M[${mIdx}]</code></td></tr>`;
+  });
+  usedT.forEach((ms, tIdx) => {
+    rows += `<tr><td><strong>T${tIdx}</strong></td><td>100ms Timer</td><td>Preset: <code>${ms} ms</code></td></tr>`;
+  });
+  usedC.forEach((cnt, cIdx) => {
+    rows += `<tr><td><strong>C${cIdx}</strong></td><td>Up Counter</td><td>Preset: <code>${cnt}</code></td></tr>`;
+  });
+
+  if (!rows) {
+    container.innerHTML = "No I/O operands detected.";
+    return;
+  }
+
+  container.innerHTML = `
+    <table>
+      <thead><tr><th>PLC Operand</th><th>Type</th><th>Target Assignment</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+  `;
+}
+
+function buildArduinoStm32Code(cfg) {
+  const { sortedX, sortedY, maxX, maxY, maxM, maxT, maxC, activeLowIn, activeLowOut, scanDelay, pinCfg, logicLines, plsFlags } = cfg;
+
+  const pinDefs = [];
+  sortedX.forEach(xIdx => {
+    const oct = xIdx.toString(8);
+    const pin = pinCfg.inputs[xIdx] || "2";
+    pinDefs.push(`const uint8_t PIN_X${oct} = ${pin}; // Octal X${oct} -> Slot ${xIdx}`);
+  });
+  sortedY.forEach(yIdx => {
+    const oct = yIdx.toString(8);
+    const pin = pinCfg.outputs[yIdx] || "8";
+    pinDefs.push(`const uint8_t PIN_Y${oct} = ${pin}; // Octal Y${oct} -> Slot ${yIdx}`);
+  });
+
+  const setupPins = [];
+  sortedX.forEach(xIdx => {
+    const oct = xIdx.toString(8);
+    setupPins.push(`  pinMode(PIN_X${oct}, ${activeLowIn ? "INPUT_PULLUP" : "INPUT"});`);
+  });
+  sortedY.forEach(yIdx => {
+    const oct = yIdx.toString(8);
+    setupPins.push(`  pinMode(PIN_Y${oct}, OUTPUT);`);
+    setupPins.push(`  digitalWrite(PIN_Y${oct}, ${activeLowOut ? "HIGH" : "LOW"});`);
+  });
+
+  const readInputs = sortedX.map(xIdx => {
+    const oct = xIdx.toString(8);
+    return `  X[${xIdx}] = ${activeLowIn ? "!" : ""}digitalRead(PIN_X${oct}); // X${oct}`;
+  }).join("\n");
+
+  const writeOutputs = sortedY.map(yIdx => {
+    const oct = yIdx.toString(8);
+    return `  digitalWrite(PIN_Y${oct}, Y[${yIdx}] ? ${activeLowOut ? "LOW" : "HIGH"} : ${activeLowOut ? "HIGH" : "LOW"}); // Y${oct}`;
+  }).join("\n");
+
+  const timerDecls = maxT > 0 ? `
+// Timer Memory (100ms base)
+bool T_done[${maxT}] = {0};
+bool T_prev[${maxT}] = {0};
+bool T_timing[${maxT}] = {0};
+unsigned long T_start[${maxT}] = {0};` : "";
+
+  const counterDecls = maxC > 0 ? `
+// Counter Memory
+bool C_done[${maxC}] = {0};
+bool C_prev[${maxC}] = {0};
+bool C_in_prev[${maxC}] = {0};
+uint16_t C_val[${maxC}] = {0};` : "";
+
+  const plsDecls = plsFlags.length ? `\n// Pulse Edge Flags\nbool ${plsFlags.map(f => `${f} = 0`).join(", ")};` : "";
+
+  return `/*
+ * Auto-Generated Mitsubishi FX IL Firmware
+ * Target: ${pinCfg.name}
+ * Addressing: Octal X/Y (X0-X7, X10-X17...), Decimal M/T/C
+ */
+
+#include <Arduino.h>
+
+// Hardware Pin Definitions
+${pinDefs.join("\n") || "// No physical X/Y pins mapped"}
+
+// PLC Virtual Memory Registers
+bool X[${maxX}] = {0}, X_prev[${maxX}] = {0};
+bool Y[${maxY}] = {0}, Y_prev[${maxY}] = {0};
+bool M[${maxM}] = {0}, M_prev[${maxM}] = {0};
+${timerDecls}${counterDecls}${plsDecls}
+
+void setup() {
+${setupPins.join("\n") || "  // No pins to initialize"}
+}
+
+void loop() {
+  unsigned long now_ms = millis();
+
+  // 1. READ PHYSICAL INPUTS
+${readInputs || "  // No physical inputs"}
+
+  // 2. EXECUTE LADDER / IL LOGIC
+  bool acc[16] = {0};
+  int8_t sp = -1;
+  bool mstack[16] = {0};
+  int8_t msp = -1;
+
+${logicLines.join("\n")}
+
+  // 3. UPDATE PHYSICAL OUTPUTS
+${writeOutputs || "  // No physical outputs"}
+
+  // 4. SAVE PREVIOUS SCAN STATES (FOR EDGE DETECTION)
+  for (uint8_t i = 0; i < ${maxX}; i++) X_prev[i] = X[i];
+  for (uint8_t i = 0; i < ${maxY}; i++) Y_prev[i] = Y[i];
+  for (uint8_t i = 0; i < ${maxM}; i++) M_prev[i] = M[i];
+${maxT > 0 ? `  for (uint8_t i = 0; i < ${maxT}; i++) T_prev[i] = T_done[i];\n` : ""}${maxC > 0 ? `  for (uint8_t i = 0; i < ${maxC}; i++) C_prev[i] = C_done[i];\n` : ""}
+${scanDelay > 0 ? `  delay(${scanDelay});` : ""}
+}
+`;
+}
+
+function build8051Code(cfg) {
+  const { sortedX, sortedY, maxX, maxY, maxM, maxT, maxC, activeLowIn, activeLowOut, scanDelay, pinCfg, logicLines, plsFlags } = cfg;
+
+  const sbitDefs = [];
+  sortedX.forEach(xIdx => {
+    const oct = xIdx.toString(8);
+    const pin = pinCfg.inputs[xIdx] || "P1^0";
+    sbitDefs.push(`sbit PIN_X${oct} = ${pin}; // Octal X${oct} -> Slot ${xIdx}`);
+  });
+  sortedY.forEach(yIdx => {
+    const oct = yIdx.toString(8);
+    const pin = pinCfg.outputs[yIdx] || "P2^0";
+    sbitDefs.push(`sbit PIN_Y${oct} = ${pin}; // Octal Y${oct} -> Slot ${yIdx}`);
+  });
+
+  const initPins = [];
+  sortedX.forEach(xIdx => {
+    const oct = xIdx.toString(8);
+    initPins.push(`  PIN_X${oct} = 1; // Enable weak pull-up for input`);
+  });
+  sortedY.forEach(yIdx => {
+    const oct = yIdx.toString(8);
+    initPins.push(`  PIN_Y${oct} = ${activeLowOut ? "1" : "0"}; // Default OFF`);
+  });
+
+  const readInputs = sortedX.map(xIdx => {
+    const oct = xIdx.toString(8);
+    return `    X[${xIdx}] = ${activeLowIn ? "!" : ""}PIN_X${oct}; // X${oct}`;
+  }).join("\n");
+
+  const writeOutputs = sortedY.map(yIdx => {
+    const oct = yIdx.toString(8);
+    return `    PIN_Y${oct} = Y[${yIdx}] ? ${activeLowOut ? "0" : "1"} : ${activeLowOut ? "1" : "0"}; // Y${oct}`;
+  }).join("\n");
+
+  const timerDecls = maxT > 0 ? `
+// Timer Memory (100ms base)
+bit T_done[${maxT}] = {0};
+bit T_prev[${maxT}] = {0};
+bit T_timing[${maxT}] = {0};
+unsigned long T_start[${maxT}] = {0};` : "";
+
+  const counterDecls = maxC > 0 ? `
+// Counter Memory
+bit C_done[${maxC}] = {0};
+bit C_prev[${maxC}] = {0};
+bit C_in_prev[${maxC}] = {0};
+unsigned int C_val[${maxC}] = {0};` : "";
+
+  const plsDecls = plsFlags.length ? `\n// Pulse Edge Flags\nbit ${plsFlags.map(f => `${f} = 0`).join(", ")};` : "";
+
+  const indentedLogic = logicLines.map(l => "  " + l).join("\n");
+
+  return `/*
+ * Auto-Generated Mitsubishi FX IL Firmware
+ * Target: ${pinCfg.name} (Keil C51)
+ * Addressing: Octal X/Y (X0-X7), Decimal M/T/C
+ * Crystal: 11.0592 MHz (1ms Timer0 System Tick)
+ */
+
+#include <reg52.h>
+
+// Hardware Pin Definitions
+${sbitDefs.join("\n") || "// No physical X/Y pins mapped"}
+
+// PLC Virtual Memory Registers
+bit X[${maxX}] = {0}, X_prev[${maxX}] = {0};
+bit Y[${maxY}] = {0}, Y_prev[${maxY}] = {0};
+bit M[${maxM}] = {0}, M_prev[${maxM}] = {0};
+${timerDecls}${counterDecls}${plsDecls}
+
+volatile unsigned long sys_ticks_ms = 0;
+
+void Timer0_Init(void) {
+  TMOD &= 0xF0;
+  TMOD |= 0x01;   // Timer0 Mode 1 (16-bit)
+  TH0 = 0xFC;     // 1ms @ 11.0592MHz
+  TL0 = 0x66;
+  ET0 = 1;        // Enable Timer0 interrupt
+  EA = 1;         // Global interrupt enable
+  TR0 = 1;        // Start Timer0
+}
+
+void Timer0_ISR(void) interrupt 1 {
+  TH0 = 0xFC;
+  TL0 = 0x66;
+  sys_ticks_ms++;
+}
+
+unsigned long get_millis(void) {
+  unsigned long t;
+  EA = 0;
+  t = sys_ticks_ms;
+  EA = 1;
+  return t;
+}
+
+void main(void) {
+  unsigned char i;
+  unsigned long now_ms;
+  bit acc[16];
+  char sp;
+  bit mstack[16];
+  char msp;
+
+${initPins.join("\n") || "  // No pins to initialize"}
+  Timer0_Init();
+
+  while (1) {
+    now_ms = get_millis();
+
+    // 1. READ PHYSICAL INPUTS
+${readInputs || "    // No physical inputs"}
+
+    // 2. EXECUTE LADDER / IL LOGIC
+    sp = -1;
+    msp = -1;
+${indentedLogic}
+
+    // 3. UPDATE PHYSICAL OUTPUTS
+${writeOutputs || "    // No physical outputs"}
+
+    // 4. SAVE PREVIOUS SCAN STATES
+    for (i = 0; i < ${maxX}; i++) X_prev[i] = X[i];
+    for (i = 0; i < ${maxY}; i++) Y_prev[i] = Y[i];
+    for (i = 0; i < ${maxM}; i++) M_prev[i] = M[i];
+${maxT > 0 ? `    for (i = 0; i < ${maxT}; i++) T_prev[i] = T_done[i];\n` : ""}${maxC > 0 ? `    for (i = 0; i < ${maxC}; i++) C_prev[i] = C_done[i];\n` : ""}
+${scanDelay > 0 ? `    while ((get_millis() - now_ms) < ${scanDelay}UL);` : ""}
+  }
+}
+`;
+}
+
+// Initialize with sample on load
+window.addEventListener("DOMContentLoaded", loadSample);
+</script>
+</body>
+</html>
