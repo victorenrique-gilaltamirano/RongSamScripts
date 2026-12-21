@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Linear Interpolation</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+            background-color: #f4f4f9;
+        }
+        .container {
+            max-width: 700px;
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        .input-group {
+            margin-bottom: 15px;
+        }
+        label {
+            display: inline-block;
+            width: 30px;
+            font-weight: bold;
+        }
+        input {
+            padding: 5px;
+            width: 80px;
+            margin-right: 15px;
+        }
+        .btn-generar {
+            padding: 6px 12px;
+            background-color: #28a745;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        .btn-generar:hover {
+            background-color: #218838;
+        }
+        .btn-copiar {
+            padding: 6px 12px;
+            background-color: #007bff;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            margin-top: 10px;
+            display: none; /* Se muestra solo cuando hay resultado */
+        }
+        .btn-copiar:hover {
+            background-color: #0056b3;
+        }
+        .btn-copiar.success {
+            background-color: #6c757d;
+        }
+        .info {
+            font-size: 0.9em;
+            color: #555;
+            margin-bottom: 10px;
+        }
+        pre {
+            background: #222;
+            color: #fff;
+            padding: 15px;
+            border-radius: 4px;
+            overflow-x: auto;
+            font-family: monospace;
+            font-size: 14px;
+            line-height: 1.5;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>Linear Interpolation</h2>
+   
+    <div class="input-group">
+        <label for="inputX">X:</label>
+        <input type="number" id="inputX" value="1" step="any">
+       
+        <label for="inputY">Y:</label>
+        <input type="number" id="inputY" value="3" step="any">
+       
+        <button class="btn-generar" onclick="generarLista()">Generar</button>
+    </div>
+
+    <div class="info" id="infoPasos"></div>
+
+    <h3>Resultado:</h3>
+<!-- Nuevo botón de copiar -->
+    <button id="btnCopiar" class="btn-copiar" onclick="copiarTexto()">Copiar al portapapeles</button>
+    
+    <pre id="resultado">Presiona "Generar" para ver la lista.</pre>
+   
+   
+</div>
+
+<script>
+function generarLista() {
+    const xOriginal = parseFloat(document.getElementById('inputX').value);
+    const yOriginal = parseFloat(document.getElementById('inputY').value);
+
+    if (isNaN(xOriginal) || isNaN(yOriginal) || xOriginal === 0) {
+        document.getElementById('resultado').innerText = "Por favor, ingresa números válidos (X no puede ser 0).";
+        document.getElementById('infoPasos').innerText = "";
+        document.getElementById('btnCopiar').style.display = "none";
+        return;
+    }
+
+    const pasoX = 0.1*Math.sign(xOriginal);
+
+    const cantidadPasos = Math.abs(Math.round(Math.abs(xOriginal) / pasoX));
+    const incrementoY = (pasoX * yOriginal) / xOriginal;
+
+    const xFormateado = pasoX.toFixed(2);
+    const yFormateado = incrementoY.toFixed(2);
+
+    document.getElementById('infoPasos').innerText = `Distancia detectada en X: ${xOriginal}. Se generarán ${cantidadPasos} repeticiones por línea.`;
+
+    let textoLinea = "";
+    const patron = `X${xFormateado}\nY${yFormateado}`;
+   
+    for (let i = 0; i < cantidadPasos; i++) {
+        textoLinea += patron + "\n";
+    }
+    textoLinea = textoLinea.trim();
+
+    document.getElementById('resultado').innerText = textoLinea;
+   
+    // Mostrar el botón de copiar una vez generado el código
+    document.getElementById('btnCopiar').style.display = "inline-block";
+}
+
+function copiarTexto() {
+    const texto = document.getElementById('resultado').innerText;
+    const boton = document.getElementById('btnCopiar');
+
+    // API moderna de portapapeles de JavaScript
+    navigator.clipboard.writeText(texto).then(() => {
+        // Cambiar diseño del botón para dar feedback visual
+        boton.innerText = "¡Copiado!";
+        boton.classList.add('success');
+        boton.disabled = true;
+
+        // Regresar el botón a su estado original después de 1.5 segundos
+        setTimeout(() => {
+            boton.innerText = "Copiar al portapapeles";
+            boton.classList.remove('success');
+            boton.disabled = false;
+        }, 1500);
+    }).catch(err => {
+        alert("Hubo un error al copiar el texto: ", err);
+    });
+}
+</script>
+
+</body>
+</html>
