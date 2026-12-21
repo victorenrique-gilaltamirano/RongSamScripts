@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DIY CNC Relative Increment Generator (2 Decimals)</title>
+    <style>
+        :root { --bg: #1e1e24; --panel: #2b2b36; --text: #e0e0e0; --accent: #ff9800; --border: #444; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: var(--bg); color: var(--text); margin: 0; padding: 20px; display: flex; gap: 20px; flex-wrap: wrap; }
+        .panel { background: var(--panel); padding: 20px; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.3); flex: 1 1 400px; }
+        h1, h2 { margin-top: 0; color: var(--accent); font-size: 1.5em; }
+        label { display: block; margin-top: 10px; font-size: 0.9em; color: #aaa; }
+        input, select, button { width: 100%; padding: 8px; margin-top: 4px; box-sizing: border-box; background: var(--bg); border: 1px solid var(--border); color: var(--text); border-radius: 4px; }
+        input:focus, select:focus { outline: none; border-color: var(--accent); }
+        button { background: var(--accent); color: #111; font-weight: bold; border: none; cursor: pointer; margin-top: 10px; transition: background 0.2s; }
+        button:hover { background: #e68a00; }
+        .btn-green { background: #4CAF50; color: white; }
+        .btn-green:hover { background: #388E3C; }
+        textarea { width: 100%; height: 500px; background: #111; color: #ff9800; font-family: monospace; border: 1px solid var(--border); padding: 10px; box-sizing: border-box; resize: vertical; }
+        .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+
+    <div class="panel">
+        <h1>Relative Increment Generator</h1>
+        <p style="font-size: 0.85em; color: #888;">Outputs purely independent, relative axis increments per line (2 decimal precision).</p>
+        
+        <label>Shape</label>
+        <select id="shape" onchange="toggleShapes()">
+            <option value="cone">Cone (Circular)</option>
+            <option value="pyramid">Inverted Pyramid (Rectangular)</option>
+        </select>
+
+        <label>Operation Type</label>
+        <select id="operation">
+            <option value="pocket">Full Pocketing (Clear Inside)</option>
+            <option value="contour">Contour Only (Only Walls)</option>
+        </select>
+
+        <div class="grid-2">
+            <div>
+                <label>Tool Diameter (mm)</label>
+                <input type="number" id="toolDia" step="0.1" value="3.17">
+            </div>
+            <div>
+                <label>Pocket Stepover (%)</label>
+                <input type="number" id="stepover" step="1" value="50">
+            </div>
+            <div>
+                <label>Total Depth (mm)</label>
+                <input type="number" id="depth" step="0.1" value="10.0">
+            </div>
+            <div>
+                <label>Z Step Increment (mm)</label>
+                <input type="number" id="zStep" step="0.1" value="0.5">
+            </div>
+            <div>
+                <label>XY Increment Size (mm)</label>
+                <select id="xyResSelect" onchange="toggleCustomRes()">
+                    <option value="0.1">0.1 mm</option>
+                    <option value="0.3">0.3 mm</option>
+                    <option value="0.5" selected>0.5 mm</option>
+                    <option value="custom">Custom...</option>
+                </select>
+            </div>
+            <div>
+                <label>Custom XY Inc. (mm)</label>
+                <input type="number" id="xyResCustom" step="0.05" value="0.5" disabled>
+            </div>
+        </div>
+
+        <div id="coneInputs">
+            <h2>Cone Dimensions</h2>
+            <div class="grid-2">
+                <div>
+                    <label>Start (Surface) Diameter</label>
+                    <input type="number" id="startDia" step="0.1" value="50.0">
+                </div>
+                <div>
+                    <label>End (Bottom) Diameter</label>
+                    <input type="number" id="endDia" step="0.1" value="20.0">
+                </div>
+            </div>
+        </div>
+
+        <div id="pyramidInputs" class="hidden">
+            <h2>Pyramid Dimensions</h2>
+            <div class="grid-2">
+                <div>
+                    <label>Start Length (X)</label>
+                    <input type="number" id="startL" step="0.1" value="50.0">
+                </div>
+                <div>
+                    <label>Start Width (Y)</label>
+                    <input type="number" id="startW" step="0.1" value="40.0">
+                </div>
+                <div>
+                    <label>End Length (X)</label>
+                    <input type="number" id="endL" step="0.1" value="20.0">
+                </div>
+                <div>
+                    <label>End Width (Y)</label>
+                    <input type="number" id="endW" step="0.1" value="15.0">
+                </div>
+            </div>
+        </div>
+
+        <button onclick="generateGCode()">Generate Steps</button>
+        <button class="btn-green" onclick="copyToClipboard()">Copy to Clipboard</button>
+    </div>
+
+    <div class="panel">
+        <h2>Output Code</h2>
+        <textarea id="output" readonly placeholder="Bare relative increment steps will appear here..."></textarea>
+    </div>
+
+    <script>
+        function toggleShapes() {
+            const shape = document.getElementById('shape').value;
+            if (shape === 'cone') {
+                document.getElementById('coneInputs').classList.remove('hidden');
+                document.getElementById('pyramidInputs').classList.add('hidden');
+            } else {
+                document.getElementById('coneInputs').classList.add('hidden');
+                document.getElementById('pyramidInputs').classList.remove('hidden');
+            }
+        }
+
+        function toggleCustomRes() {
+            const select = document.getElementById('xyResSelect').value;
+            const customInput = document.getElementById('xyResCustom');
+            if (select === 'custom') {
+                customInput.disabled = false;
+            } else {
+                customInput.disabled = true;
+                customInput.value = select;
+            }
+        }
+
+        function formatNum(num) {
+            // Converts to exactly 2 decimal places and prevents -0.00 formatting
+            return (Math.abs(num) < 0.005 ? 0 : num).toFixed(2);
+        }
+
+        function generateGCode() {
+            const shape = document.getElementById('shape').value;
+            const operation = document.getElementById('operation').value;
+            const toolDia = parseFloat(document.getElementById('toolDia').value);
+            const stepoverPercent = parseFloat(document.getElementById('stepover').value) / 100.0;
+            const depth = Math.abs(parseFloat(document.getElementById('depth').value));
+            const zStep = Math.abs(parseFloat(document.getElementById('zStep').value));
+            
+            let xyRes = parseFloat(document.getElementById('xyResSelect').value);
+            if (document.getElementById('xyResSelect').value === 'custom') {
+                xyRes = parseFloat(document.getElementById('xyResCustom').value);
+            }
+
+            const stepoverMM = toolDia * stepoverPercent;
+            let code = [];
+            
+            // Assume the machine starts at X0 Y0 Z0 (surface center)
+            let currX = 0, currY = 0, currZ = 0;
+
+            function moveTo(targetX, targetY, targetZ) {
+                // Tolerance threshold updated to 0.005 so we don't output 0.00 moves
+                
+                // 1. Z Plunge (outputs Z independently on its own line)
+                if (Math.abs(targetZ - currZ) >= 0.005) {
+                    code.push(`Z${formatNum(targetZ - currZ)}`);
+                    currZ = targetZ;
+                }
+
+                // 2. Ladder-step interpolation for XY
+                const startX = currX;
+                const startY = currY;
+                const dx = targetX - startX;
+                const dy = targetY - startY;
+                const dist = Math.sqrt(dx*dx + dy*dy);
+                
+                if (dist >= 0.005) {
+                    const steps = Math.max(1, Math.ceil(dist / xyRes));
+                    
+                    for (let i = 1; i <= steps; i++) {
+                        const p = i / steps;
+                        const nx = startX + (dx * p);
+                        const ny = startY + (dy * p);
+                        
+                        // Output X independently (Relative)
+                        if (Math.abs(nx - currX) >= 0.005) {
+                            code.push(`X${formatNum(nx - currX)}`);
+                            currX = nx;
+                        }
+                        // Output Y independently (Relative)
+                        if (Math.abs(ny - currY) >= 0.005) {
+                            code.push(`Y${formatNum(ny - currY)}`);
+                            currY = ny;
+                        }
+                    }
+                }
+            }
+            
+            let renderZ = 0;
+
+            // Engine strictly iterates Z downwards
+            while (renderZ > -depth) {
+                renderZ -= zStep;
+                if (renderZ < -depth) renderZ = -depth; 
+                
+                // depthRatio calculates how deep we are (0.0 at surface, 1.0 at bottom)
+                // This ensures the current dimensions actively shrink as Z goes down.
+                const depthRatio = Math.abs(renderZ) / depth;
+                
+                if (shape === 'cone') {
+                    const startDia = parseFloat(document.getElementById('startDia').value);
+                    const endDia = parseFloat(document.getElementById('endDia').value);
+                    const currentDia = startDia - (depthRatio * (startDia - endDia));
+                    const maxRadius = (currentDia - toolDia) / 2.0;
+
+                    if (maxRadius <= 0) {
+                        moveTo(0, 0, renderZ);
+                        continue;
+                    }
+
+                    let r = operation === 'pocket' ? 0 : maxRadius;
+                    let cleared = false;
+                    
+                    moveTo(r, 0, renderZ);
+
+                    while (!cleared) {
+                        if (r >= maxRadius) {
+                            r = maxRadius;
+                            cleared = true;
+                        }
+
+                        if (r > 0) {
+                            moveTo(r, 0, renderZ);
+                            const circumference = 2 * Math.PI * r;
+                            const steps = Math.max(4, Math.ceil(circumference / xyRes));
+                            
+                            for (let i = 1; i <= steps; i++) {
+                                const angle = (i / steps) * 2 * Math.PI;
+                                moveTo(r * Math.cos(angle), r * Math.sin(angle), renderZ);
+                            }
+                        }
+
+                        if (!cleared) r += stepoverMM;
+                    }
+                } 
+                else if (shape === 'pyramid') {
+                    const startL = parseFloat(document.getElementById('startL').value);
+                    const startW = parseFloat(document.getElementById('startW').value);
+                    const endL = parseFloat(document.getElementById('endL').value);
+                    const endW = parseFloat(document.getElementById('endW').value);
+
+                    const currentL = startL - (depthRatio * (startL - endL));
+                    const currentW = startW - (depthRatio * (startW - endW));
+                    
+                    const maxLx = (currentL - toolDia) / 2.0;
+                    const maxWy = (currentW - toolDia) / 2.0;
+
+                    if (maxLx <= 0 || maxWy <= 0) {
+                        moveTo(0, 0, renderZ);
+                        continue;
+                    }
+
+                    let scale = operation === 'pocket' ? 0.0 : 1.0;
+                    let cleared = false;
+
+                    moveTo(maxLx * scale, maxWy * scale, renderZ);
+
+                    while (!cleared) {
+                        if (scale >= 1.0) {
+                            scale = 1.0;
+                            cleared = true;
+                        }
+
+                        let lx = maxLx * scale;
+                        let wy = maxWy * scale;
+
+                        if (scale > 0) {
+                            // Tracing the 4 sides of the rectangle
+                            moveTo(lx, wy, renderZ);
+                            moveTo(-lx, wy, renderZ);
+                            moveTo(-lx, -wy, renderZ);
+                            moveTo(lx, -wy, renderZ);
+                            moveTo(lx, wy, renderZ);
+                        }
+
+                        if (!cleared) {
+                            const minDim = Math.min(maxLx, maxWy);
+                            const scaleIncr = (stepoverMM / minDim) / 2;
+                            scale += scaleIncr;
+                        }
+                    }
+                }
+            }
+
+            // Return to 0,0 (Retract) at the very end
+            // The moveTo function automatically calculates the relative distance back to center
+            moveTo(0, 0, 0);
+
+            document.getElementById('output').value = code.join('\n');
+        }
+
+        function copyToClipboard() {
+            const code = document.getElementById('output').value;
+            if(!code) {
+                alert("Please generate the steps first.");
+                return;
+            }
+            navigator.clipboard.writeText(code).then(() => {
+                alert("Copied to clipboard!");
+            }).catch(err => {
+                alert("Failed to copy text: " + err);
+            });
+        }
+    </script>
+</body>
+</html>
