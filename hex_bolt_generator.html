@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CNC Hexagon Pocket & Bossing Generator</title>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background: #f4f7f9; padding: 20px; display: flex; justify-content: center; color: #333;}
+        .container { background: white; padding: 30px; border-radius: 10px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); max-width: 950px; width: 100%; display: flex; gap: 30px; flex-wrap: wrap;}
+        h2 { margin-top: 0; color: #2c3e50; font-size: 20px; border-bottom: 2px solid #007bff; padding-bottom: 10px;}
+        .controls { flex: 1; min-width: 320px; }
+        .preview-area { flex: 1; min-width: 380px; display: flex; flex-direction: column; align-items: center; }
+        .settings-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 15px; }
+        .settings-full { grid-column: span 2; }
+        label { font-weight: bold; font-size: 13px; display: block; margin-bottom: 5px; color: #444;}
+        input, select { width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 5px; box-sizing: border-box; font-size: 14px;}
+       
+        .alert-box { background: #e9f2ff; border-left: 4px solid #007bff; padding: 12px; margin-bottom: 15px; font-size: 13px; border-radius: 4px;}
+        .alert-box strong { color: #0056b3; }
+
+        textarea { width: 100%; height: 260px; margin-top: 5px; padding: 10px; font-family: monospace; border: 1px solid #ccc; border-radius: 5px; box-sizing: border-box; resize: vertical; font-size: 13px; background: #fafafa;}
+        button { width: 100%; padding: 10px; border: none; border-radius: 5px; cursor: pointer; font-size: 15px; margin-top: 10px; transition: 0.3s; font-weight: bold;}
+        .btn-copy { background-color: #17a2b8; color: white; }
+        .btn-copy:hover { background-color: #138496; }
+       
+        canvas { border: 1px dashed #aaa; background-color: #fafafa; border-radius: 5px; width: 100%; max-width: 450px; }
+        .legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 15px; font-size: 12px; margin-top: 10px; color: #555;}
+        .legend-item { display: flex; align-items: center; gap: 5px;}
+        .dot-start { width: 12px; height: 12px; background: #007bff; border-radius: 50%; border: 2px solid rgba(0, 123, 255, 0.3); background-clip: padding-box;}
+        .line-dxf { width: 20px; height: 2px; background: #999; border-bottom: 2px dashed #999; }
+        .line-tool { width: 20px; height: 3px; background: #2c3e50; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="controls">
+        <h2>Hexagon Setup</h2>
+       
+        <div class="alert-box">
+            <strong>CRITICAL:</strong> Physical Machine Setup<br>
+            Manually jog your CNC tool bit so it is hovering directly over the <b>exact center</b> of the hexagon area, and <b>Zero your X, Y, and Z coordinates</b> on the surface before running this code.
+        </div>
+
+        <div class="settings-grid">
+            <div class="settings-full">
+                <label for="bolt-preset">Standard Metric Bolt Size:</label>
+                <select id="bolt-preset" onchange="applyPreset()">
+                    <option value="custom">Custom Size</option>
+                    <option value="6">M6 (10mm Flats, 4.0mm Depth)</option>
+                    <option value="8">M8 (13mm Flats, 5.3mm Depth)</option>
+                    <option value="10" selected>M10 (16mm Flats, 6.4mm Depth)</option>
+                    <option value="12">M12 (18mm Flats, 7.5mm Depth)</option>
+                    <option value="14">M14 (21mm Flats, 8.8mm Depth)</option>
+                    <option value="16">M16 (24mm Flats, 10.0mm Depth)</option>
+                </select>
+            </div>
+           
+            <div>
+                <label for="hex-af">Across Flats Width (mm):</label>
+                <input type="number" id="hex-af" value="16.0" step="0.1" oninput="updateProcess()">
+            </div>
+            <div>
+                <label for="z-depth">Total Cut Depth / Thickness:</label>
+                <input type="number" id="z-depth" value="-6.40" step="0.1" oninput="updateProcess()">
+            </div>
+
+            <div>
+                <label for="op-mode">Operation Mode:</label>
+                <select id="op-mode" onchange="updateProcess()">
+                    <option value="pocket">Pocketing (Cut Inside Hole)</option>
+                    <option value="boss">Bossing (Leave Outside Post)</option>
+                </select>
+            </div>
+            <div>
+                <label for="tool-dia">Tool Diameter (mm):</label>
+                <input type="number" id="tool-dia" value="3.175" step="0.1" min="0.1" oninput="updateProcess()">
+            </div>
+           
+            <div>
+                <label for="z-step">Z-Axis Step Down (per pass):</label>
+                <input type="number" id="z-step" value="0.20" step="0.1" min="0.05" oninput="generateCommands()">
+            </div>
+            <div>
+                <label for="z-retract">Z-Axis Safe Retract Height:</label>
+                <input type="number" id="z-retract" value="5.00" step="0.1" oninput="generateCommands()">
+            </div>
+           
+            <div class="settings-full">
+                <label for="max-step">Diagonal Interpolation Step:</label>
+                <input type="number" id="max-step" value="0.50" step="0.1" min="0.1" oninput="generateCommands()">
+            </div>
+        </div>
+       
+        <textarea id="output" placeholder="Your CNC commands will appear here..." readonly></textarea>
+        <button id="copy-btn" class="btn-copy" onclick="copyWithoutComments()">Copy to Clipboard (No Comments)</button>
+    </div>
+
+    <div class="preview-area">
+        <h2>Toolpath Preview</h2>
+        <canvas id="preview" width="450" height="450"></canvas>
+        <div class="legend">
+            <div class="legend-item"><div class="dot-start"></div><b>Start Point</b> (Center)</div>
+            <div class="legend-item"><div class="line-dxf"></div>Target Hexagon</div>
+            <div class="legend-item"><div class="line-tool"></div>Toolpath</div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const presets = {
+        "6": { af: 10.0, depth: -4.0 },
+        "8": { af: 13.0, depth: -5.3 },
+        "10": { af: 16.0, depth: -6.4 },
+        "12": { af: 18.0, depth: -7.5 },
+        "14": { af: 21.0, depth: -8.8 },
+        "16": { af: 24.0, depth: -10.0 }
+    };
+
+    let baseHexagon = [];
+    let toolpath = [];
+    let machineX = 0;
+    let machineY = 0;
+    let machineZ = 0; // True tracking of absolute vertical height to prevent drift
+
+    function applyPreset() {
+        const presetKey = document.getElementById('bolt-preset').value;
+        if (presets[presetKey]) {
+            document.getElementById('hex-af').value = presets[presetKey].af.toFixed(1);
+            document.getElementById('z-depth').value = presets[presetKey].depth.toFixed(2);
+        }
+        updateProcess();
+    }
+
+    function updateProcess() {
+        const af = parseFloat(document.getElementById('hex-af').value);
+        const mode = document.getElementById('op-mode').value;
+        const toolDia = parseFloat(document.getElementById('tool-dia').value);
+        const r = toolDia / 2;
+       
+        // 1. Generate Base Hexagon (For Reference Visualization)
+        const R_v = af / Math.sqrt(3);
+        baseHexagon = [];
+        for (let i = 0; i <= 6; i++) {
+            let angle = (i % 6) * (Math.PI / 3);
+            baseHexagon.push({ x: R_v * Math.cos(angle), y: R_v * Math.sin(angle) });
+        }
+
+        toolpath = [];
+
+        // 2. Generate Base 2D Toolpath Map
+        if (mode === 'pocket') {
+            const final_offset = (af / 2) - r;
+           
+            if (final_offset < 0) {
+                alert("Tool is too large to fit inside this hexagon!");
+                drawPreview();
+                document.getElementById('output').value = "; ERROR: Tool too large for pocket.";
+                return;
+            }
+
+            let current_offset = 0;
+            const stepOver = r * 0.9; // 45% tool diameter overlap per ring
+
+            toolpath.push({ x: 0, y: 0 });
+
+            while (current_offset < final_offset) {
+                current_offset += stepOver;
+                let isFinalPass = false;
+               
+                if (current_offset >= final_offset) {
+                    current_offset = final_offset;
+                    isFinalPass = true;
+                }
+
+                let R_in = current_offset / Math.cos(Math.PI / 6);
+               
+                for (let i = 0; i <= 6; i++) {
+                    let angle = (i % 6) * (Math.PI / 3);
+                    let px = R_in * Math.cos(angle);
+                    let py = R_in * Math.sin(angle);
+                   
+                    toolpath.push({ x: px, y: py });
+
+                    // Dog-bone Corner Insertion on Final Outer Ring
+                    if (isFinalPass && i < 6) {
+                        let R_db = R_v - r + 0.05;
+                        toolpath.push({ x: R_db * Math.cos(angle), y: R_db * Math.sin(angle) });
+                        toolpath.push({ x: px, y: py });
+                    }
+                }
+            }
+        }
+        else if (mode === 'boss') {
+            const final_offset = (af / 2) + r;
+            const R_out = final_offset / Math.cos(Math.PI / 6);
+
+            for (let i = 0; i <= 6; i++) {
+                let angle = (i % 6) * (Math.PI / 3);
+                toolpath.push({ x: R_out * Math.cos(angle), y: R_out * Math.sin(angle) });
+            }
+        }
+
+        drawPreview();
+        generateCommands();
+    }
+
+    function drawPreview() {
+        const canvas = document.getElementById('preview');
+        const ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        let allPoints = [...baseHexagon, ...toolpath, {x:0, y:0}]; // Ensure center is calculated
+        if (allPoints.length === 0) return;
+
+        let maxVal = Math.max(...allPoints.map(p => Math.max(Math.abs(p.x), Math.abs(p.y))));
+        const padding = 40;
+        const scale = ((canvas.width / 2) - padding) / (maxVal || 1);
+        const cx = canvas.width / 2;
+        const cy = canvas.height / 2;
+
+        function plot(pts, isDashed, color, width) {
+            if (pts.length === 0) return;
+            ctx.beginPath();
+            for (let i = 0; i < pts.length; i++) {
+                let px = cx + pts[i].x * scale;
+                let py = cy - pts[i].y * scale;
+                if (i === 0) ctx.moveTo(px, py);
+                else ctx.lineTo(px, py);
+            }
+            ctx.strokeStyle = color;
+            ctx.lineWidth = width;
+            if (isDashed) ctx.setLineDash([5, 5]);
+            else ctx.setLineDash([]);
+            ctx.stroke();
+        }
+
+        plot(baseHexagon, true, '#999', 1.5);
+        plot(toolpath, false, '#2c3e50', 2.5);
+
+        // Draw Start Point (0,0)
+        ctx.beginPath();
+        ctx.arc(cx, cy, 8, 0, 2 * Math.PI);
+        ctx.fillStyle = "rgba(0, 123, 255, 0.3)";
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(cx, cy, 4, 0, 2 * Math.PI);
+        ctx.fillStyle = "#007bff";
+        ctx.fill();
+    }
+
+    // Step-by-Step Staircase Interpolator (Horizontal)
+    function incrementalMove(commands, targetX, targetY, maxStep) {
+        let totalDx = targetX - machineX;
+        let totalDy = targetY - machineY;
+
+        let isDiagonal = Math.abs(totalDx) >= 0.01 && Math.abs(totalDy) >= 0.01;
+        let distance = Math.hypot(totalDx, totalDy);
+       
+        let steps = (isDiagonal && distance > maxStep) ? Math.ceil(distance / maxStep) : 1;
+        let stepDx = totalDx / steps;
+        let stepDy = totalDy / steps;
+
+        for (let s = 1; s <= steps; s++) {
+            let tempX = (s === steps) ? targetX : (machineX + stepDx);
+            let tempY = (s === steps) ? targetY : (machineY + stepDy);
+
+            let dx = tempX - machineX;
+            let dy = tempY - machineY;
+
+            let dxStr = dx.toFixed(2);
+            let dyStr = dy.toFixed(2);
+
+            let actualMoveX = parseFloat(dxStr);
+            let actualMoveY = parseFloat(dyStr);
+
+            if (actualMoveX !== 0) commands.push(`x${dxStr}`);
+            if (actualMoveY !== 0) commands.push(`y${dyStr}`);
+
+            machineX += actualMoveX;
+            machineY += actualMoveY;
+        }
+    }
+
+    // Mathematical Z-Drift Prevention Tracker
+    function incrementalZ(commands, targetZ) {
+        let dz = targetZ - machineZ;
+        let dzStr = dz.toFixed(2);
+        let actualMoveZ = parseFloat(dzStr);
+        if (actualMoveZ !== 0) {
+            commands.push(`z${dzStr}`);
+            machineZ += actualMoveZ;
+        }
+    }
+
+    function generateCommands() {
+        if (toolpath.length === 0) return;
+
+        const totalDepth = -Math.abs(parseFloat(document.getElementById('z-depth').value));
+        const zRetract = Math.abs(parseFloat(document.getElementById('z-retract').value));
+        let stepZ = Math.abs(parseFloat(document.getElementById('z-step').value));
+        if (isNaN(stepZ) || stepZ < 0.05) stepZ = 0.2; // Fallback safety limit
+       
+        const mode = document.getElementById('op-mode').value;
+        let maxStepSetting = parseFloat(document.getElementById('max-step').value);
+        if (isNaN(maxStepSetting) || maxStepSetting < 0.1) maxStepSetting = 0.1;
+
+        let commands = [];
+        commands.push(`; --- HEXAGON GENERATOR START ---`);
+        commands.push(`; MANUALLY JOG TOOL TO EXACT CENTER OF HEXAGON`);
+        commands.push(`; ZERO YOUR MACHINE COORDINATES NOW`);
+       
+        machineX = 0;
+        machineY = 0;
+        machineZ = 0;
+
+        let passes = Math.ceil(Math.abs(totalDepth) / stepZ);
+
+        if (mode === 'pocket') {
+            for (let p = 1; p <= passes; p++) {
+                let currentAbsZ = -Math.min(Math.abs(totalDepth), p * stepZ);
+
+                // If tool is out at the perimeter from the previous spiral pass, lift and return to center safely
+                if (machineX !== 0 || machineY !== 0) {
+                    commands.push(`; -- Lift for next pass --`);
+                    incrementalZ(commands, zRetract);
+                   
+                    commands.push(`; -- Return to Center --`);
+                    incrementalMove(commands, 0, 0, maxStepSetting);
+                }
+
+                commands.push(`; -- Pass ${p}/${passes} (Depth: ${currentAbsZ.toFixed(2)}mm) --`);
+                incrementalZ(commands, currentAbsZ); // Plunge
+
+                // Mill out the spiral layer
+                for (let i = 1; i < toolpath.length; i++) {
+                    incrementalMove(commands, toolpath[i].x, toolpath[i].y, maxStepSetting);
+                }
+            }
+
+            // Job Complete
+            commands.push(`; -- Job Complete Retract --`);
+            incrementalZ(commands, zRetract);
+            commands.push(`; -- Return to Center --`);
+            incrementalMove(commands, 0, 0, maxStepSetting);
+        }
+       
+        else if (mode === 'boss') {
+            // Start high, move out to safety perimeter
+            incrementalZ(commands, zRetract);
+            commands.push(`; -- Safe Travel to Perimeter --`);
+            incrementalMove(commands, toolpath[0].x, toolpath[0].y, maxStepSetting);
+           
+            // Plunge step by step while profiling
+            for (let p = 1; p <= passes; p++) {
+                let currentAbsZ = -Math.min(Math.abs(totalDepth), p * stepZ);
+               
+                commands.push(`; -- Pass ${p}/${passes} (Depth: ${currentAbsZ.toFixed(2)}mm) --`);
+                incrementalZ(commands, currentAbsZ); // Plunge downward
+
+                for (let i = 1; i < toolpath.length; i++) {
+                    incrementalMove(commands, toolpath[i].x, toolpath[i].y, maxStepSetting);
+                }
+            }
+           
+            // Job Complete
+            commands.push(`; -- Job Complete Retract --`);
+            incrementalZ(commands, zRetract);
+            commands.push(`; -- Return to Center --`);
+            incrementalMove(commands, 0, 0, maxStepSetting);
+        }
+
+        commands.push(`; --- END OF JOB ---`);
+        document.getElementById('output').value = commands.join("\n");
+    }
+
+    function copyWithoutComments() {
+        const outputText = document.getElementById('output').value;
+        if (!outputText) return;
+
+        const cleanCommands = outputText
+            .split('\n')
+            .filter(line => !line.trim().startsWith(';'))
+            .join('\n');
+
+        navigator.clipboard.writeText(cleanCommands).then(() => {
+            const btn = document.getElementById('copy-btn');
+            const originalText = btn.innerText;
+            btn.innerText = 'Copied!';
+            btn.style.backgroundColor = '#28a745';
+            setTimeout(() => {
+                btn.innerText = originalText;
+                btn.style.backgroundColor = '#17a2b8';
+            }, 2000);
+        });
+    }
+
+    // Initialize on load
+    window.onload = applyPreset;
+</script>
+
+</body>
+</html>
