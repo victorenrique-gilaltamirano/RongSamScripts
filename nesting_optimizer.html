@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>1D Nesting Optimizer & Cut List</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @media print {
+            body {
+                background-color: white !important;
+                color: black !important;
+            }
+            .no-print {
+                display: none !important;
+            }
+            .print-only {
+                display: block !important;
+            }
+            .print-container {
+                padding: 0 !important;
+                margin: 0 !important;
+                box-shadow: none !important;
+                max-width: 100% !important;
+            }
+            .avoid-page-break {
+                page-break-inside: avoid;
+            }
+            /* Clean up the checklist for print */
+            .print-card {
+                border: 2px solid #cbd5e1 !important;
+                border-radius: 8px !important;
+                padding: 16px !important;
+                margin-bottom: 24px !important;
+            }
+            .checkbox-box {
+                width: 24px;
+                height: 24px;
+                border: 2px solid #64748b;
+                border-radius: 4px;
+                display: inline-block;
+                margin-right: 12px;
+                vertical-align: middle;
+            }
+            .cut-row {
+                display: flex;
+                align-items: center;
+                padding: 8px 0;
+                border-bottom: 1px solid #e2e8f0;
+            }
+        }
+
+        @media screen {
+            .print-only {
+                display: none !important;
+            }
+        }
+        
+        /* Custom scrollbar for better UI */
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans min-h-screen">
+
+    <div class="max-w-7xl mx-auto p-4 md:p-8 no-print">
+        
+        <!-- Header -->
+        <div class="flex items-center space-x-4 border-b border-slate-200 pb-4 mb-8">
+            <div class="p-3 bg-blue-600 rounded-lg text-white shadow-sm">
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/></svg>
+            </div>
+            <div>
+                <h1 class="text-2xl font-bold text-slate-900">1D Nesting Optimizer</h1>
+                <p class="text-sm text-slate-500">Calculate optimal cuts & generate printable operator checklists</p>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+            
+            <!-- LEFT COLUMN: INPUTS -->
+            <div class="lg:col-span-5 space-y-6">
+                
+                <!-- Global Settings -->
+                <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+                    <div class="flex items-center space-x-2 mb-4">
+                        <svg class="w-5 h-5 text-slate-500" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+                        <h2 class="text-lg font-semibold">Saw Settings</h2>
+                    </div>
+                    <div class="flex items-center justify-between">
+                        <label class="text-sm font-medium text-slate-700">Blade Width (Kerf) [mm]</label>
+                        <input type="number" id="bladeWidth" step="0.1" min="0" value="3.2" class="w-24 px-3 py-2 border border-slate-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 sm:text-sm text-right font-medium">
+                    </div>
+                </div>
+
+                <!-- Raw Materials -->
+                <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+                    <div class="flex items-center justify-between mb-4">
+                        <div class="flex items-center space-x-2">
+                            <svg class="w-5 h-5 text-slate-500" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7.5 4.27 9 5.15"/><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>
+                            <h2 class="text-lg font-semibold">Raw Stock Materials</h2>
+                        </div>
+                        <button type="button" id="addStockBtn" class="text-sm text-blue-600 hover:text-blue-700 flex items-center font-medium bg-blue-50 px-2 py-1 rounded">
+                            + Add Stock
+                        </button>
+                    </div>
+                    <div class="grid grid-cols-12 gap-2 text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2 px-1">
+                        <div class="col-span-6">Length (mm)</div>
+                        <div class="col-span-5">Qty (Empty=&#8734;)</div>
+                        <div class="col-span-1"></div>
+                    </div>
+                    <div id="stockList" class="space-y-3">
+                        <!-- Stock rows injected here by JS -->
+                    </div>
+                </div>
+
+                <!-- Desired Parts -->
+                <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+                    <div class="flex items-center justify-between mb-4">
+                        <div class="flex items-center space-x-2">
+                            <svg class="w-5 h-5 text-slate-500" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+                            <h2 class="text-lg font-semibold">Desired Cut Parts</h2>
+                        </div>
+                        <button type="button" id="addPartBtn" class="text-sm text-blue-600 hover:text-blue-700 flex items-center font-medium bg-blue-50 px-2 py-1 rounded">
+                            + Add Part
+                        </button>
+                    </div>
+                    <div class="grid grid-cols-12 gap-2 text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2 px-1">
+                        <div class="col-span-5">Label / Name</div>
+                        <div class="col-span-3">Len (mm)</div>
+                        <div class="col-span-3">Qty</div>
+                        <div class="col-span-1"></div>
+                    </div>
+                    <div id="partList" class="space-y-3">
+                        <!-- Part rows injected here by JS -->
+                    </div>
+                </div>
+
+                <button id="calculateBtn" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-4 px-4 rounded-xl shadow-lg transition-colors flex items-center justify-center space-x-2 transform active:scale-[0.98]">
+                    <svg class="w-5 h-5" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+                    <span class="text-lg">Generate Cut List</span>
+                </button>
+
+            </div>
+
+            <!-- RIGHT COLUMN: RESULTS SCREEN (No-Print) -->
+            <div class="lg:col-span-7 relative">
+                <div id="emptyState" class="h-full min-h-[400px] flex flex-col items-center justify-center bg-white border border-slate-200 border-dashed rounded-xl p-12 text-slate-400">
+                    <svg class="w-16 h-16 mb-4 text-slate-300" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/></svg>
+                    <p class="text-lg font-medium text-slate-500">Run generation to see cut plans</p>
+                    <p class="text-sm mt-2 text-center max-w-sm">Add your stock lengths and required parts on the left, then click Generate.</p>
+                </div>
+
+                <div id="resultsState" class="hidden space-y-6">
+                    
+                    <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center bg-white p-4 rounded-xl border border-slate-200 shadow-sm gap-4">
+                        <div>
+                            <h2 class="text-xl font-bold text-slate-900">Optimization Results</h2>
+                            <p class="text-sm text-slate-500">Review screen layout or print for the operator</p>
+                        </div>
+                        <button onclick="window.print()" class="bg-slate-800 hover:bg-slate-900 text-white px-4 py-2 rounded-lg shadow font-medium flex items-center gap-2 whitespace-nowrap transition-colors">
+                            <svg class="w-4 h-4" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+                            Print Checklist
+                        </button>
+                    </div>
+
+                    <!-- Summary Stats -->
+                    <div class="grid grid-cols-2 gap-4" id="statsContainer">
+                        <!-- Stats injected via JS -->
+                    </div>
+
+                    <!-- Unfulfilled Warning -->
+                    <div id="unfulfilledWarning" class="hidden bg-orange-50 border-l-4 border-orange-500 p-4 rounded-r-xl flex items-start space-x-3">
+                        <svg class="w-5 h-5 text-orange-600 flex-shrink-0 mt-0.5" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                        <div>
+                            <h3 class="text-sm font-bold text-orange-800">Unfulfilled Parts</h3>
+                            <p class="text-xs text-orange-700 mt-1">Some parts could not fit into the available stock inventory.</p>
+                            <ul id="unfulfilledList" class="list-disc list-inside mt-2 text-xs text-orange-800 font-medium"></ul>
+                        </div>
+                    </div>
+
+                    <!-- Visual Cut List -->
+                    <div id="visualCutList" class="space-y-6">
+                        <!-- Visual bars injected via JS -->
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="print-only max-w-4xl mx-auto p-8 bg-white text-black font-sans">
+        <div class="border-b-2 border-black pb-4 mb-8 flex justify-between items-end">
+            <div>
+                <h1 class="text-3xl font-bold tracking-tight uppercase">Operator Cut Checklist</h1>
+                <p class="text-sm mt-1 font-medium text-gray-600" id="printDate"></p>
+            </div>
+            <div class="text-right">
+                <p class="text-sm font-bold">Kerf / Blade Width: <span id="printKerf"></span></p>
+                <p class="text-sm font-bold mt-1">Total Stock Pcs: <span id="printTotalPcs"></span></p>
+            </div>
+        </div>
+
+        <div id="printChecklistContainer" class="space-y-8">
+            <!-- Printable checklists injected via JS -->
+        </div>
+        
+        <div class="mt-12 pt-4 border-t border-gray-300 text-center text-xs text-gray-500">
+            End of Job Cut List. Please verify all cuts.
+        </div>
+    </div>
+
+    <script>
+        // Initial Default Data
+        let stocks = [
+            { id: 1, length: 6000, qty: '' }, // 6m standard
+            { id: 2, length: 3000, qty: 2 }   // Offcuts
+        ];
+
+        let parts = [
+            { id: 1, name: 'Frame Top', length: 1200, qty: 6 },
+            { id: 2, name: 'Frame Side', length: 2100, qty: 6 },
+            { id: 3, name: 'Brace', length: 450, qty: 10 }
+        ];
+
+        // --- DOM Elements ---
+        const stockListEl = document.getElementById('stockList');
+        const partListEl = document.getElementById('partList');
+        const bladeWidthEl = document.getElementById('bladeWidth');
+        const emptyState = document.getElementById('emptyState');
+        const resultsState = document.getElementById('resultsState');
+        const statsContainer = document.getElementById('statsContainer');
+        const visualCutList = document.getElementById('visualCutList');
+        const unfulfilledWarning = document.getElementById('unfulfilledWarning');
+        const unfulfilledList = document.getElementById('unfulfilledList');
+        
+        // Print Elements
+        const printKerf = document.getElementById('printKerf');
+        const printTotalPcs = document.getElementById('printTotalPcs');
+        const printDate = document.getElementById('printDate');
+        const printChecklistContainer = document.getElementById('printChecklistContainer');
+
+        // --- Render Functions for Inputs ---
+        function renderStocks() {
+            stockListEl.innerHTML = '';
+            stocks.forEach(stock => {
+                const row = document.createElement('div');
+                row.className = 'grid grid-cols-12 gap-2 items-center';
+                row.innerHTML = `
+                    <div class="col-span-6">
+                        <input type="number" data-id="${stock.id}" data-field="length" value="${stock.length}" placeholder="Length" class="stock-input w-full px-3 py-2 border border-slate-300 rounded-md focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                    </div>
+                    <div class="col-span-5">
+                        <input type="number" data-id="${stock.id}" data-field="qty" value="${stock.qty}" placeholder="Unlimited" class="stock-input w-full px-3 py-2 border border-slate-300 rounded-md focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                    </div>
+                    <div class="col-span-1 flex justify-end">
+                        <button type="button" onclick="removeStock(${stock.id})" class="text-slate-400 hover:text-red-500 p-1 transition-colors" title="Remove">
+                            <svg class="w-5 h-5" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+                        </button>
+                    </div>
+                `;
+                stockListEl.appendChild(row);
+            });
+            attachInputListeners('stock-input', stocks);
+        }
+
+        function renderParts() {
+            partListEl.innerHTML = '';
+            parts.forEach(part => {
+                const row = document.createElement('div');
+                row.className = 'grid grid-cols-12 gap-2 items-center';
+                row.innerHTML = `
+                    <div class="col-span-5">
+                        <input type="text" data-id="${part.id}" data-field="name" value="${part.name}" placeholder="Name" class="part-input w-full px-2 py-2 border border-slate-300 rounded-md focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                    </div>
+                    <div class="col-span-3">
+                        <input type="number" data-id="${part.id}" data-field="length" value="${part.length}" placeholder="Len" class="part-input w-full px-2 py-2 border border-slate-300 rounded-md focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                    </div>
+                    <div class="col-span-3">
+                        <input type="number" data-id="${part.id}" data-field="qty" value="${part.qty}" placeholder="Qty" class="part-input w-full px-2 py-2 border border-slate-300 rounded-md focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                    </div>
+                    <div class="col-span-1 flex justify-end">
+                        <button type="button" onclick="removePart(${part.id})" class="text-slate-400 hover:text-red-500 p-1 transition-colors" title="Remove">
+                            <svg class="w-5 h-5" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+                        </button>
+                    </div>
+                `;
+                partListEl.appendChild(row);
+            });
+            attachInputListeners('part-input', parts);
+        }
+
+        function attachInputListeners(className, dataArray) {
+            document.querySelectorAll(`.${className}`).forEach(input => {
+                input.addEventListener('change', (e) => {
+                    const id = parseInt(e.target.getAttribute('data-id'));
+                    const field = e.target.getAttribute('data-field');
+                    const item = dataArray.find(x => x.id === id);
+                    if(item) item[field] = e.target.value;
+                });
+            });
+        }
+
+        document.getElementById('addStockBtn').addEventListener('click', () => {
+            stocks.push({ id: Date.now(), length: '', qty: '' });
+            renderStocks();
+        });
+
+        document.getElementById('addPartBtn').addEventListener('click', () => {
+            parts.push({ id: Date.now(), name: `Part ${parts.length + 1}`, length: '', qty: 1 });
+            renderParts();
+        });
+
+        window.removeStock = (id) => { stocks = stocks.filter(s => s.id !== id); renderStocks(); };
+        window.removePart = (id) => { parts = parts.filter(p => p.id !== id); renderParts(); };
+
+        // Initialize UI
+        renderStocks();
+        renderParts();
+
+        document.getElementById('calculateBtn').addEventListener('click', () => {
+            // 1. Setup variables
+            const kerf = parseFloat(bladeWidthEl.value) || 0;
+            
+            // 2. Flatten Parts list (Expand quantity to individual objects)
+            let flatParts = [];
+            parts.forEach(p => {
+                let l = parseFloat(p.length);
+                let q = parseInt(p.qty);
+                if (!isNaN(l) && l > 0 && !isNaN(q) && q > 0) {
+                    for (let i = 0; i < q; i++) {
+                        flatParts.push({ name: p.name || 'Unnamed', length: l });
+                    }
+                }
+            });
+
+            // Sort parts descending (Largest pieces first is standard for Best-Fit)
+            flatParts.sort((a, b) => b.length - a.length);
+
+            // 3. Prepare Stock Inventory
+            let inventory = stocks
+                .map(s => ({
+                    length: parseFloat(s.length),
+                    qty: (s.qty === '' || s.qty === null || s.qty === undefined) ? Infinity : parseInt(s.qty)
+                }))
+                .filter(s => !isNaN(s.length) && s.length > 0 && s.qty > 0);
+            
+            // Sort inventory ascending by length (prefer using shorter stock pieces/offcuts first)
+            inventory.sort((a, b) => a.length - b.length);
+
+            // 4. Algorithm Loop
+            let activeBins = [];
+            let unfulfilled = [];
+
+            for (let part of flatParts) {
+                let bestBin = null;
+                let minRemainingSpace = Infinity;
+
+                // Try to fit in existing open stock bins
+                for (let bin of activeBins) {
+                    // Calculate space needed (part + kerf if it's not the first part)
+                    let spaceNeeded = part.length + (bin.parts.length > 0 ? kerf : 0);
+                    
+                    if (bin.usedLength + spaceNeeded <= bin.length) {
+                        let remaining = bin.length - (bin.usedLength + spaceNeeded);
+                        if (remaining < minRemainingSpace) {
+                            minRemainingSpace = remaining;
+                            bestBin = bin;
+                        }
+                    }
+                }
+
+                if (bestBin) {
+                    // Place in best existing bin
+                    let spaceNeeded = part.length + (bestBin.parts.length > 0 ? kerf : 0);
+                    bestBin.parts.push(part);
+                    bestBin.usedLength += spaceNeeded;
+                } else {
+                    // Need to open a new piece of stock
+                    let suitableStockIdx = inventory.findIndex(s => s.qty > 0 && s.length >= part.length);
+                    
+                    if (suitableStockIdx !== -1) {
+                        let stock = inventory[suitableStockIdx];
+                        stock.qty--; // deduct from inventory
+                        
+                        activeBins.push({
+                            stockId: `BIN-${activeBins.length + 1}`,
+                            length: stock.length,
+                            usedLength: part.length, // First piece has no kerf preceding it
+                            parts: [part]
+                        });
+                    } else {
+                        // Part too big for ANY available stock!
+                        unfulfilled.push(part);
+                    }
+                }
+            }
+
+            // 5. Post-process stats
+            let totalStockLength = 0;
+            let totalPartLength = 0;
+
+            activeBins.forEach(bin => {
+                totalStockLength += bin.length;
+                let partsLen = bin.parts.reduce((sum, p) => sum + p.length, 0);
+                let kerfsLen = (bin.parts.length - 1) * kerf;
+                
+                totalPartLength += partsLen;
+                
+                bin.remainingDrop = bin.length - (partsLen + kerfsLen);
+                bin.yieldPct = (partsLen / bin.length) * 100;
+            });
+
+            const overallYield = totalStockLength > 0 ? (totalPartLength / totalStockLength) * 100 : 0;
+            const totalWaste = totalStockLength - totalPartLength; // Drops + Kerf dust
+
+            // 6. Render the results
+            renderResultsScreen(activeBins, unfulfilled, overallYield, totalWaste, flatParts.length);
+            renderPrintableChecklist(activeBins, kerf);
+        });
+
+        function renderResultsScreen(activeBins, unfulfilled, overallYield, totalWaste, totalRequested) {
+            emptyState.classList.add('hidden');
+            resultsState.classList.remove('hidden');
+
+            // Render Stats
+            statsContainer.innerHTML = `
+                <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+                    <p class="text-xs font-medium text-slate-500 uppercase">Overall Yield</p>
+                    <p class="text-2xl font-bold text-blue-600">${overallYield.toFixed(1)}%</p>
+                </div>
+                <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+                    <p class="text-xs font-medium text-slate-500 uppercase">Stock Used</p>
+                    <p class="text-2xl font-bold text-slate-800">${activeBins.length} <span class="text-sm font-normal text-slate-400">pcs</span></p>
+                </div>
+                <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+                    <p class="text-xs font-medium text-slate-500 uppercase">Parts Nested</p>
+                    <p class="text-2xl font-bold text-slate-800">${totalRequested - unfulfilled.length} <span class="text-sm font-normal text-slate-400">/ ${totalRequested}</span></p>
+                </div>
+                <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+                    <p class="text-xs font-medium text-slate-500 uppercase">Total Waste</p>
+                    <p class="text-2xl font-bold text-slate-800">${(totalWaste / 1000).toFixed(2)} <span class="text-sm font-normal text-slate-400">m</span></p>
+                </div>
+            `;
+
+            // Render Unfulfilled Warning
+            if (unfulfilled.length > 0) {
+                unfulfilledWarning.classList.remove('hidden');
+                unfulfilledList.innerHTML = '';
+                
+                // Group similar unfulfilled parts for display
+                const grouped = {};
+                unfulfilled.forEach(p => {
+                    const key = `${p.name} (${p.length}mm)`;
+                    grouped[key] = (grouped[key] || 0) + 1;
+                });
+                
+                for (const [key, count] of Object.entries(grouped)) {
+                    unfulfilledList.innerHTML += `<li>${count}x ${key}</li>`;
+                }
+            } else {
+                unfulfilledWarning.classList.add('hidden');
+            }
+
+            // Render Visual Bins
+            visualCutList.innerHTML = '';
+            const bladeWidth = parseFloat(bladeWidthEl.value) || 0;
+
+            activeBins.forEach((bin, index) => {
+                let html = `
+                    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5 space-y-4">
+                        <div class="flex justify-between items-center mb-2 border-b border-slate-100 pb-2">
+                            <h3 class="font-bold text-slate-800 text-lg">Stock #${index + 1}: ${bin.length}mm</h3>
+                            <span class="text-xs font-bold px-3 py-1 bg-green-100 text-green-700 rounded-full border border-green-200">
+                                Yield: ${bin.yieldPct.toFixed(1)}%
+                            </span>
+                        </div>
+                        
+                        <!-- Visual Bar -->
+                        <div class="relative w-full h-12 bg-slate-100 rounded border border-slate-300 flex overflow-hidden">
+                `;
+
+                bin.parts.forEach((part, pIdx) => {
+                    const partPct = (part.length / bin.length) * 100;
+                    const kerfPct = (bladeWidth / bin.length) * 100;
+                    const isLast = pIdx === bin.parts.length - 1;
+
+                    // Part segment
+                    html += `<div style="width: ${partPct}%" class="h-full bg-blue-500 border-r border-blue-600 flex items-center justify-center text-xs font-bold text-white overflow-hidden px-1 hover:bg-blue-400 transition-colors" title="${part.name}: ${part.length}mm">
+                        ${partPct > 3 ? part.length : ''}
+                    </div>`;
+
+                    // Kerf segment
+                    if (!isLast) {
+                        html += `<div style="width: ${kerfPct}%; min-width: 1px;" class="h-full bg-red-500" title="Kerf: ${bladeWidth}mm"></div>`;
+                    }
+                });
+
+                // Waste Drop segment
+                if (bin.remainingDrop > 0) {
+                    const dropPct = (bin.remainingDrop / bin.length) * 100;
+                    html += `
+                        <div style="width: ${dropPct}%; background-image: repeating-linear-gradient(45deg, #e2e8f0 25%, transparent 25%, transparent 75%, #e2e8f0 75%, #e2e8f0), repeating-linear-gradient(45deg, #e2e8f0 25%, #f8fafc 25%, #f8fafc 75%, #e2e8f0 75%, #e2e8f0); background-position: 0 0, 4px 4px; background-size: 8px 8px;" 
+                             class="h-full border-l border-slate-300 flex items-center justify-end pr-2 text-xs font-medium text-slate-600">
+                             <span class="bg-white/90 px-1.5 py-0.5 rounded shadow-sm backdrop-blur-sm truncate">${bin.remainingDrop.toFixed(1)}mm Waste</span>
+                        </div>
+                    `;
+                }
+
+                html += `</div></div>`;
+                visualCutList.insertAdjacentHTML('beforeend', html);
+            });
+        }
+
+        function renderPrintableChecklist(activeBins, kerf) {
+            printKerf.textContent = `${kerf}mm`;
+            printTotalPcs.textContent = activeBins.length;
+            printDate.textContent = `Date generated: ${new Date().toLocaleDateString()} ${new Date().toLocaleTimeString()}`;
+            
+            printChecklistContainer.innerHTML = '';
+
+            activeBins.forEach((bin, index) => {
+                let binHtml = `
+                    <div class="print-card avoid-page-break">
+                        <div class="flex justify-between items-baseline border-b-2 border-gray-400 pb-2 mb-4">
+                            <h2 class="text-xl font-bold">Stock #${index + 1}</h2>
+                            <span class="text-lg font-bold bg-gray-200 px-3 py-1 rounded">Length: ${bin.length} mm</span>
+                        </div>
+                        <div class="space-y-1">
+                `;
+
+                bin.parts.forEach((part, pIdx) => {
+                    binHtml += `
+                        <div class="cut-row">
+                            <div class="checkbox-box"></div>
+                            <div class="flex-grow">
+                                <span class="font-bold text-lg">Cut ${pIdx + 1}:</span> 
+                                <span class="text-xl font-black ml-2">${part.length} mm</span>
+                            </div>
+                            <div class="text-right text-gray-600 font-medium">
+                                Part: ${part.name}
+                            </div>
+                        </div>
+                    `;
+                });
+
+                // Add the final waste drop
+                binHtml += `
+                        <div class="cut-row bg-gray-50 mt-2 rounded">
+                            <div class="w-[24px] mr-[12px]"></div> <!-- Spacer for alignment -->
+                            <div class="flex-grow">
+                                <span class="font-bold text-gray-500">Remaining Drop (Waste):</span>
+                            </div>
+                            <div class="text-right font-bold text-gray-800">
+                                ${bin.remainingDrop.toFixed(1)} mm
+                            </div>
+                        </div>
+                    </div></div>
+                `;
+
+                printChecklistContainer.insertAdjacentHTML('beforeend', binHtml);
+            });
+        }
+    </script>
+</body>
+</html>
