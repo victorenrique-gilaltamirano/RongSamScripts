@@ -1,0 +1,1620 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mitsubishi FX3U Ladder Logic Summarizer & Root-Cause Diagnostic Engine</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            plc: {
+              bg: '#0b1120',
+              panel: '#111827',
+              card: '#1e293b',
+              border: '#334155',
+              ledGreen: '#22c55e',
+              ledRed: '#ef4444',
+              ledAmber: '#f59e0b',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* Custom industrial LED glow & scrollbar polish */
+    body {
+      background-color: #0b1120;
+      color: #f1f5f9;
+    }
+    .led-x-on {
+      background: linear-gradient(180deg, #16a34a 0%, #15803d 100%);
+      border-color: #4ade80;
+      box-shadow: 0 0 10px rgba(34, 197, 94, 0.55), inset 0 1px 0 rgba(255,255,255,0.25);
+      color: #ffffff;
+    }
+    .led-y-on {
+      background: linear-gradient(180deg, #ea580c 0%, #c2410c 100%);
+      border-color: #fb923c;
+      box-shadow: 0 0 10px rgba(249, 115, 22, 0.55), inset 0 1px 0 rgba(255,255,255,0.25);
+      color: #ffffff;
+    }
+    .led-off {
+      background-color: #0f172a;
+      border-color: #334155;
+      color: #94a3b8;
+    }
+    .led-off:hover {
+      border-color: #64748b;
+      color: #e2e8f0;
+    }
+    .led-highlight-missing {
+      outline: 2px solid #ef4444;
+      outline-offset: 2px;
+      animation: pulseRed 1.5s infinite;
+    }
+    @keyframes pulseRed {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
+      50% { box-shadow: 0 0 12px 3px rgba(239, 68, 68, 0.45); }
+    }
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0f172a;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 4px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #475569;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col font-sans antialiased selection:bg-sky-500 selection:text-white">
+
+  <!-- Toast / Notification Banner (Replaces alert()) -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-md pointer-events-none"></div>
+
+  <!-- Top Navigation & Machine Profile Header -->
+  <header class="bg-slate-900 border-b border-slate-800 sticky top-0 z-30 shadow-lg">
+    <div class="max-w-[1600px] mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-lg bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center shadow-md shrink-0">
+          <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2zM9 9h6v6H9V9z" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <h1 class="text-base sm:text-lg font-bold tracking-tight text-white">MITSUBISHI FX3U-128MR</h1>
+            <span class="px-2 py-0.5 text-[11px] font-mono font-semibold uppercase rounded bg-sky-500/15 text-sky-400 border border-sky-500/30">
+              Ladder Summarizer &amp; Root-Cause Engine
+            </span>
+          </div>
+          <p class="text-xs text-slate-400">Offline Extrusion Plant PLC I/O &amp; Boolean Dependency Analyzer</p>
+        </div>
+      </div>
+
+      <!-- Machine Profile Toolbar -->
+      <div class="flex flex-wrap items-center gap-2">
+        <div class="flex items-center bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5">
+          <span class="text-xs text-slate-400 mr-2">Machine:</span>
+          <input id="machine-name-input" type="text" value=""
+            class="bg-transparent text-xs sm:text-sm font-medium text-white focus:outline-none w-44 sm:w-56"
+            placeholder="e.g., Hot Log Shear #1 / Extrusion Press" />
+        </div>
+
+        <select id="saved-profiles-select" onchange="loadSavedProfile(this.value)"
+          class="bg-slate-800 border border-slate-700 text-xs sm:text-sm text-slate-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-sky-500">
+          <option value="">Saved Machines (Local)...</option>
+        </select>
+
+        <button onclick="saveMachineProfile()"
+          class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition flex items-center gap-1.5 shadow-sm">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4"/></svg>
+          Save
+        </button>
+
+        <button onclick="exportProfileJSON()"
+          class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-medium transition">
+          Export JSON
+        </button>
+
+        <label class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-medium transition cursor-pointer">
+          Import JSON
+          <input type="file" accept=".json" class="hidden" onchange="importProfileJSON(event)" />
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 max-w-[1600px] w-full mx-auto px-4 py-4 flex flex-col gap-5">
+
+    <!-- SECTION 1: TOP PLC LED PANEL (X000-X077 & Y000-Y077 OCTAL) -->
+    <section class="bg-slate-900 border border-slate-800 rounded-xl shadow-xl overflow-hidden">
+      <div class="bg-slate-800/80 border-b border-slate-700/80 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5">
+          <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+          <h2 class="text-sm font-bold uppercase tracking-wider text-slate-100">
+            1. Live PLC Front-Panel LEDs (Click What You See ON at the Cabinet)
+          </h2>
+          <span id="active-io-counter" class="text-xs font-mono px-2 py-0.5 rounded bg-slate-900 text-slate-300 border border-slate-700">
+            X ON: 0 | Y ON: 0
+          </span>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="relative">
+            <input id="io-search-input" type="text" oninput="filterLedPanel()"
+              placeholder="Filter X/Y or comment..."
+              class="bg-slate-950 border border-slate-700 rounded-lg pl-8 pr-3 py-1.5 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-sky-500 w-48 sm:w-60" />
+            <svg class="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+            </svg>
+          </div>
+
+          <button onclick="clearAllIO()"
+            class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-rose-950/70 hover:text-rose-300 hover:border-rose-700 border border-slate-700 text-slate-300 text-xs font-medium transition">
+            Clear All X/Y
+          </button>
+
+          <button onclick="loadDemoScenario('stuck_clamp')"
+            class="px-3 py-1.5 rounded-lg bg-amber-600/20 hover:bg-amber-600/30 border border-amber-500/40 text-amber-300 text-xs font-semibold transition"
+            title="Loads Hot Shear program and simulates a typical breakdown where Clamp Limit X010 fails to close">
+            Simulate Breakdown (Stuck Clamp)
+          </button>
+
+          <button onclick="loadHotShearDemo()"
+            class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold transition shadow-sm">
+            Load Sample Program
+          </button>
+        </div>
+      </div>
+
+      <!-- Octal X000-X077 and Y000-Y077 Grids -->
+      <div class="p-4 grid grid-cols-1 xl:grid-cols-2 gap-4">
+        <!-- INPUTS X000 - X077 -->
+        <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3">
+          <div class="flex items-center justify-between mb-2.5 pb-1.5 border-b border-slate-800">
+            <div class="flex items-center gap-2">
+              <span class="px-2 py-0.5 rounded text-xs font-mono font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">IN</span>
+              <span class="text-xs font-bold uppercase tracking-wide text-slate-300">Inputs X000 – X077 (Octal 64 pts)</span>
+            </div>
+            <span class="text-[11px] text-slate-500">Click to toggle 24V ON/OFF</span>
+          </div>
+          <div id="x-led-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-2"></div>
+        </div>
+
+        <!-- OUTPUTS Y000 - Y077 -->
+        <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3">
+          <div class="flex items-center justify-between mb-2.5 pb-1.5 border-b border-slate-800">
+            <div class="flex items-center gap-2">
+              <span class="px-2 py-0.5 rounded text-xs font-mono font-bold bg-orange-500/20 text-orange-400 border border-orange-500/30">OUT</span>
+              <span class="text-xs font-bold uppercase tracking-wide text-slate-300">Relay Outputs Y000 – Y077 (Octal 64 pts)</span>
+            </div>
+            <span class="text-[11px] text-slate-500">Actual LED state on PLC</span>
+          </div>
+          <div id="y-led-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-2"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 2: DIAGNOSTIC WORKBENCH (LEFT: IL & CSV INPUT | RIGHT: ROOT-CAUSE ENGINE) -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+      <!-- LEFT COLUMN (5 cols): Mitsubishi Instruction List & Comment CSV -->
+      <section class="lg:col-span-5 bg-slate-900 border border-slate-800 rounded-xl shadow-xl flex flex-col overflow-hidden">
+        <div class="bg-slate-800/80 border-b border-slate-700/80 px-4 py-3 flex items-center justify-between">
+          <h2 class="text-sm font-bold uppercase tracking-wider text-slate-100">
+            2. PLC Program &amp; Comments Input
+          </h2>
+          <button onclick="parseAndAnalyze()"
+            class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold uppercase tracking-wide transition shadow-md flex items-center gap-1.5">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+            Compile &amp; Analyze
+          </button>
+        </div>
+
+        <div class="p-4 flex flex-col gap-4">
+          <!-- Instruction List Input -->
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <label class="text-xs font-semibold text-slate-300">
+                Mitsubishi Instruction List (IL / Mnemonic .TXT or .CSV)
+              </label>
+              <label class="text-xs text-sky-400 hover:text-sky-300 cursor-pointer font-medium">
+                + Upload File
+                <input type="file" accept=".txt,.csv,.il" class="hidden" onchange="handleFileUpload(event, 'il-textarea')" />
+              </label>
+            </div>
+            <textarea id="il-textarea" rows="12" spellcheck="false"
+              placeholder="Paste GX Works2 / GX Developer Instruction List here...&#10;Example:&#10;LD X000&#10;AND X001&#10;ANI X017&#10;OUT M100"
+              class="w-full bg-slate-950 border border-slate-700 rounded-lg p-3 font-mono text-xs text-emerald-300 leading-relaxed focus:outline-none focus:border-sky-500"></textarea>
+            <p class="mt-1 text-[11px] text-slate-500">
+              Supports <code class="text-slate-300">LD, LDI, AND, ANI, OR, ORI, ANB, ORB, MPS, MRD, MPP, LDP/F, ANDP/F, ORP/F, OUT, SET, RST, LD=/&gt;/&lt;</code> and step numbers.
+            </p>
+          </div>
+
+          <!-- Device Comment CSV Input -->
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <label class="text-xs font-semibold text-slate-300">
+                Optional Device Comment CSV (<code class="text-slate-400">Device,Comment</code>)
+              </label>
+              <label class="text-xs text-sky-400 hover:text-sky-300 cursor-pointer font-medium">
+                + Upload CSV
+                <input type="file" accept=".csv,.txt" class="hidden" onchange="handleFileUpload(event, 'comment-textarea')" />
+              </label>
+            </div>
+            <textarea id="comment-textarea" rows="7" spellcheck="false"
+              placeholder="X000,Auto Mode Selector&#10;X001,Hydraulic Pump Running&#10;Y010,Hot Shear Blade Down Solenoid&#10;M100,Shear Cycle Ready Flag"
+              class="w-full bg-slate-950 border border-slate-700 rounded-lg p-3 font-mono text-xs text-sky-200 leading-relaxed focus:outline-none focus:border-sky-500"></textarea>
+          </div>
+
+          <!-- Parser Status Summary -->
+          <div id="parser-stats-bar" class="bg-slate-950 border border-slate-800 rounded-lg p-3 text-xs text-slate-400 flex flex-wrap items-center justify-between gap-2">
+            <span>Ready to parse Mitsubishi FX3U mnemonic code.</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- RIGHT COLUMN (7 cols): Root-Cause Diagnostic Engine -->
+      <section class="lg:col-span-7 bg-slate-900 border border-slate-800 rounded-xl shadow-xl flex flex-col overflow-hidden">
+        <div class="bg-slate-800/80 border-b border-slate-700/80 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-sm font-bold uppercase tracking-wider text-slate-100">
+            3. Root-Cause Blocker &amp; Synthesized Logic Diagnostic
+          </h2>
+          <div class="flex items-center gap-2">
+            <span class="text-xs text-slate-400">Troubleshooting Goal:</span>
+            <select id="diagnostic-mode-select" onchange="runDiagnostic()"
+              class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1 text-xs font-semibold text-amber-300 focus:outline-none focus:border-sky-500">
+              <option value="why_off">Why is Target NOT Turning ON? (Find Missing Inputs)</option>
+              <option value="why_on">Why is Target STUCK ON? (Find Active Latch/Inputs)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="p-4 flex flex-col gap-4">
+          <!-- Target Coil Selector + Quick Chips -->
+          <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-3.5">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div class="flex-1">
+                <label for="target-coil-select" class="block text-xs font-bold uppercase tracking-wide text-slate-400 mb-1">
+                  Select Troubled Output (Y) or Internal Step Relay (M / S / T)
+                </label>
+                <select id="target-coil-select" onchange="runDiagnostic()"
+                  class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm font-mono font-semibold text-white focus:outline-none focus:border-sky-500">
+                  <option value="">-- Compile Program First --</option>
+                </select>
+              </div>
+
+              <!-- Live Logic vs Physical Verdict Badge -->
+              <div id="verdict-badge-box" class="sm:w-64 rounded-lg border border-slate-800 bg-slate-900 p-2.5 flex flex-col justify-center">
+                <span class="text-[11px] uppercase tracking-wider text-slate-400">Synthesized Logic Result</span>
+                <span id="verdict-status-text" class="text-sm font-mono font-bold text-slate-300 mt-0.5">WAITING...</span>
+              </div>
+            </div>
+
+            <!-- Quick-Pick Y Outputs Pill Strip -->
+            <div class="mt-3 pt-2.5 border-t border-slate-800/80">
+              <div class="text-[11px] font-semibold text-slate-400 mb-1.5">Quick-Select Program Y Outputs (Green = Logic TRUE, Red = Logic FALSE):</div>
+              <div id="y-quick-pills" class="flex flex-wrap gap-1.5"></div>
+            </div>
+          </div>
+
+          <!-- Internal Timers / Counters / Data Comparisons Override Bar -->
+          <div id="virtual-devices-panel" class="hidden bg-indigo-950/30 border border-indigo-500/30 rounded-xl p-3.5">
+            <div class="flex items-center justify-between mb-2">
+              <div class="flex items-center gap-2">
+                <span class="px-2 py-0.5 rounded text-[11px] font-mono font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-400/30">INTERNAL</span>
+                <h3 class="text-xs font-bold uppercase tracking-wide text-indigo-200">
+                  Timers (T), Counters (C) &amp; Data Comparisons (D) Affecting This Output
+                </h3>
+              </div>
+              <span class="text-[11px] text-indigo-300/80">Click to simulate Done / True</span>
+            </div>
+            <div id="virtual-devices-list" class="flex flex-wrap gap-2"></div>
+          </div>
+
+          <!-- Hardware vs Logic Mismatch Alert Box -->
+          <div id="hardware-alert-box" class="hidden rounded-xl border p-3.5 text-xs leading-relaxed"></div>
+
+          <!-- PRIMARY ROOT-CAUSE FINDINGS (Missing Inputs / Closest Path) -->
+          <div id="root-cause-card" class="bg-slate-950 border border-slate-800 rounded-xl p-4">
+            <div class="flex items-center justify-between mb-2">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-sky-400 flex items-center gap-1.5">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                Root-Cause Blocker Summary
+              </h3>
+              <span id="branch-score-pill" class="text-[11px] font-mono px-2 py-0.5 rounded bg-slate-800 text-slate-300"></span>
+            </div>
+            <div id="root-cause-content" class="text-sm text-slate-300 space-y-2">
+              Paste or upload your GX Works2 Instruction List (or load a saved machine profile), then click <strong class="text-emerald-400">Compile &amp; Analyze</strong> and select a target <code class="text-sky-300">Y</code> output.
+            </div>
+          </div>
+
+          <!-- SYNTHESIZED BOOLEAN FORMULA (Flattened through all M coils) -->
+          <div class="bg-slate-950 border border-slate-800 rounded-xl p-4">
+            <div class="flex items-center justify-between mb-2">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-slate-300">
+                Synthesized Flattened Boolean Equation (All Intermediate M Relays Resolved)
+              </h3>
+              <button onclick="copyFormulaText()"
+                class="text-[11px] px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition">
+                Copy Formula
+              </button>
+            </div>
+            <div id="boolean-formula-display"
+              class="bg-slate-900/90 border border-slate-800 rounded-lg p-3 font-mono text-xs text-slate-200 overflow-x-auto leading-relaxed whitespace-pre-wrap">
+              -- No formula synthesized yet --
+            </div>
+          </div>
+
+          <!-- INTERACTIVE VISUAL LOGIC TREE -->
+          <div class="bg-slate-950 border border-slate-800 rounded-xl p-4">
+            <div class="flex items-center justify-between mb-2.5">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-slate-300">
+                Interactive Dependency Tree (Live Evaluated Conditions)
+              </h3>
+              <span class="text-[11px] text-slate-500">Click any X/Y node below to toggle its LED state</span>
+            </div>
+            <div id="logic-tree-container" class="overflow-x-auto text-xs font-mono space-y-1.5">
+              <div class="text-slate-500 italic">Tree will render after compiling program.</div>
+            </div>
+          </div>
+
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    /* ============================================================================
+       STATE MANAGEMENT & MITSUBISHI FX3U OCTAL ADDRESSING
+       ============================================================================ */
+    const state = {
+      xStates: {},          // Map: 'X000' -> boolean
+      yStates: {},          // Map: 'Y000' -> boolean
+      virtualStates: {},    // Map: 'T0', 'C1', '[D100>=K50]' -> boolean
+      comments: {},         // Map: 'X000' -> 'Auto Mode Selector'
+      coilDefinitions: {},  // Map: 'Y010' -> { out: ASTNode|null, set: ASTNode|null, rst: ASTNode|null }
+      allCoils: [],         // Ordered list of coil names found in IL
+      highlightedMissing: new Set(), // Set of 'X010', 'Y002' currently blocking target
+      lastFormulaPlainText: ''
+    };
+
+    // Generate FX3U-128MR Octal Addresses: 000..007, 010..017, ..., 070..077 (64 points)
+    function generateOctalAddresses(prefix) {
+      const list = [];
+      for (let group = 0; group < 8; group++) {
+        for (let bit = 0; bit < 8; bit++) {
+          const addr = `${prefix}0${group}${bit}`;
+          list.push(addr);
+        }
+      }
+      return list;
+    }
+
+    const X_ADDRESSES = generateOctalAddresses('X');
+    const Y_ADDRESSES = generateOctalAddresses('Y');
+
+    // Initialize all X and Y to false
+    X_ADDRESSES.forEach(addr => state.xStates[addr] = false);
+    Y_ADDRESSES.forEach(addr => state.yStates[addr] = false);
+
+    // Normalize device names (e.g., X0 -> X000, Y12 -> Y012, M5 -> M5)
+    function normalizeDevice(raw) {
+      if (!raw) return '';
+      let clean = raw.trim().toUpperCase().replace(/^["']|["']$/g, '');
+      const match = clean.match(/^([XYMSCTD])(\d+)$/);
+      if (!match) return clean;
+      const prefix = match[1];
+      const numStr = match[2];
+      // Mitsubishi FX X and Y are 3-digit octal (X000 - X077)
+      if (prefix === 'X' || prefix === 'Y') {
+        return prefix + numStr.padStart(3, '0');
+      }
+      // M, S, T, C, D use standard unpadded integer (e.g., M100, T0)
+      return prefix + String(parseInt(numStr, 10));
+    }
+
+    /* ============================================================================
+       TOAST NOTIFICATION HELPER (NO alert() CALLS)
+       ============================================================================ */
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      const colors = {
+        info: 'bg-slate-800 border-sky-500/60 text-sky-100',
+        success: 'bg-emerald-950/95 border-emerald-500 text-emerald-100',
+        warning: 'bg-amber-950/95 border-amber-500 text-amber-100',
+        error: 'bg-rose-950/95 border-rose-500 text-rose-100'
+      };
+      el.className = `pointer-events-auto border rounded-lg px-4 py-2.5 text-xs font-medium shadow-2xl transition-all duration-300 ${colors[type] || colors.info}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(8px)';
+        setTimeout(() => el.remove(), 300);
+      }, 3200);
+    }
+
+    /* ============================================================================
+       UI RENDERING: FX3U-128MR OCTAL LED PANEL (X000-X077 & Y000-Y077)
+       ============================================================================ */
+    function renderLedGrids() {
+      const xGrid = document.getElementById('x-led-grid');
+      const yGrid = document.getElementById('y-led-grid');
+      const filterText = (document.getElementById('io-search-input').value || '').trim().toLowerCase();
+
+      xGrid.innerHTML = '';
+      yGrid.innerHTML = '';
+
+      // Render 8 groups of 8 octal points for X
+      for (let g = 0; g < 8; g++) {
+        const groupBox = document.createElement('div');
+        groupBox.className = 'bg-slate-900/90 border border-slate-800 rounded-lg p-2 flex flex-col gap-1';
+        const header = document.createElement('div');
+        header.className = 'text-[10px] font-mono font-bold text-slate-500 px-1 flex justify-between';
+        header.innerHTML = `<span>X0${g}0–0${g}7</span><span>OCT</span>`;
+        groupBox.appendChild(header);
+
+        for (let b = 0; b < 8; b++) {
+          const addr = `X0${g}${b}`;
+          const comment = state.comments[addr] || '';
+          const isOn = !!state.xStates[addr];
+          const isMissing = state.highlightedMissing.has(addr);
+          const matchesFilter = !filterText || addr.toLowerCase().includes(filterText) || comment.toLowerCase().includes(filterText);
+
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.onclick = () => toggleIO(addr);
+          btn.title = comment ? `${addr}: ${comment}` : addr;
+          btn.className = `w-full px-2 py-1 rounded border text-left font-mono text-[11px] flex items-center justify-between gap-1.5 transition select-none ${
+            isOn ? 'led-x-on font-bold' : 'led-off'
+          } ${isMissing ? 'led-highlight-missing' : ''} ${matchesFilter ? '' : 'opacity-25'}`;
+
+          btn.innerHTML = `
+            <span class="flex items-center gap-1.5 shrink-0">
+              <span class="w-2 h-2 rounded-full ${isOn ? 'bg-white shadow-sm' : 'bg-slate-700'}"></span>
+              <span>${addr}</span>
+            </span>
+            <span class="truncate text-[10px] font-sans ${isOn ? 'text-emerald-100' : 'text-slate-500'}">${comment || '—'}</span>
+          `;
+          groupBox.appendChild(btn);
+        }
+        xGrid.appendChild(groupBox);
+      }
+
+      // Render 8 groups of 8 octal points for Y
+      for (let g = 0; g < 8; g++) {
+        const groupBox = document.createElement('div');
+        groupBox.className = 'bg-slate-900/90 border border-slate-800 rounded-lg p-2 flex flex-col gap-1';
+        const header = document.createElement('div');
+        header.className = 'text-[10px] font-mono font-bold text-slate-500 px-1 flex justify-between';
+        header.innerHTML = `<span>Y0${g}0–0${g}7</span><span>OUT</span>`;
+        groupBox.appendChild(header);
+
+        for (let b = 0; b < 8; b++) {
+          const addr = `Y0${g}${b}`;
+          const comment = state.comments[addr] || '';
+          const isOn = !!state.yStates[addr];
+          const isMissing = state.highlightedMissing.has(addr);
+          const matchesFilter = !filterText || addr.toLowerCase().includes(filterText) || comment.toLowerCase().includes(filterText);
+
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.onclick = () => toggleIO(addr);
+          btn.title = comment ? `${addr}: ${comment}` : addr;
+          btn.className = `w-full px-2 py-1 rounded border text-left font-mono text-[11px] flex items-center justify-between gap-1.5 transition select-none ${
+            isOn ? 'led-y-on font-bold' : 'led-off'
+          } ${isMissing ? 'led-highlight-missing' : ''} ${matchesFilter ? '' : 'opacity-25'}`;
+
+          btn.innerHTML = `
+            <span class="flex items-center gap-1.5 shrink-0">
+              <span class="w-2 h-2 rounded-full ${isOn ? 'bg-white shadow-sm' : 'bg-slate-700'}"></span>
+              <span>${addr}</span>
+            </span>
+            <span class="truncate text-[10px] font-sans ${isOn ? 'text-orange-100' : 'text-slate-500'}">${comment || '—'}</span>
+          `;
+          groupBox.appendChild(btn);
+        }
+        yGrid.appendChild(groupBox);
+      }
+
+      // Update active counter badge
+      const xOnCount = Object.values(state.xStates).filter(Boolean).length;
+      const yOnCount = Object.values(state.yStates).filter(Boolean).length;
+      document.getElementById('active-io-counter').textContent = `X ON: ${xOnCount} | Y ON: ${yOnCount}`;
+    }
+
+    function toggleIO(addr) {
+      if (addr.startsWith('X')) {
+        state.xStates[addr] = !state.xStates[addr];
+      } else if (addr.startsWith('Y')) {
+        state.yStates[addr] = !state.yStates[addr];
+      }
+      runDiagnostic();
+    }
+
+    function filterLedPanel() {
+      renderLedGrids();
+    }
+
+    function clearAllIO() {
+      X_ADDRESSES.forEach(a => state.xStates[a] = false);
+      Y_ADDRESSES.forEach(a => state.yStates[a] = false);
+      Object.keys(state.virtualStates).forEach(k => state.virtualStates[k] = false);
+      runDiagnostic();
+      showToast('Cleared all X, Y, and internal timer/counter states.', 'info');
+    }
+
+    /* ============================================================================
+       MITSUBISHI FX3U INSTRUCTION LIST (IL) PARSER & BOOLEAN AST BUILDER
+       ============================================================================ */
+    // AST Node Constructors:
+    // { type: 'VAR', device: 'X000', negated: false, edge: null|'P'|'F', isVirtual: false }
+    // { type: 'AND', children: [...] }
+    // { type: 'OR', children: [...] }
+    // { type: 'CONST', value: true|false }
+
+    function makeAnd(a, b) {
+      if (!a) return b;
+      if (!b) return a;
+      const children = [];
+      if (a.type === 'AND') children.push(...a.children); else children.push(a);
+      if (b.type === 'AND') children.push(...b.children); else children.push(b);
+      return { type: 'AND', children };
+    }
+
+    function makeOr(a, b) {
+      if (!a) return b;
+      if (!b) return a;
+      const children = [];
+      if (a.type === 'OR') children.push(...a.children); else children.push(a);
+      if (b.type === 'OR') children.push(...b.children); else children.push(b);
+      return { type: 'OR', children };
+    }
+
+    function parseDeviceComments(csvText) {
+      const map = {};
+      if (!csvText || !csvText.trim()) return map;
+      const lines = csvText.split(/\r?\n/);
+      for (const rawLine of lines) {
+        const line = rawLine.trim();
+        if (!line || line.startsWith(';') || line.startsWith('//')) continue;
+        // Support comma, tab, or semicolon separated formats (including GX Works2 exports)
+        const parts = line.split(/[\t,;]+/).map(s => s.trim().replace(/^["']|["']$/g, ''));
+        if (parts.length >= 2) {
+          const dev = normalizeDevice(parts[0]);
+          if (/^[XYMSCTD]\d+$/.test(dev)) {
+            const label = parts.slice(1).join(' ').trim();
+            if (label && label.toLowerCase() !== 'comment' && label.toLowerCase() !== 'device name') {
+              map[dev] = label;
+            }
+          }
+        }
+      }
+      return map;
+    }
+
+    function parseMitsubishiIL(ilText) {
+      const coilDefs = {}; // target -> { out: node, set: node, rst: node }
+      const coilOrder = [];
+      let stack = [];
+      let mpsStack = [];
+      let instructionCount = 0;
+
+      const ensureCoil = (dev) => {
+        if (!coilDefs[dev]) {
+          coilDefs[dev] = { out: null, set: null, rst: null };
+          coilOrder.push(dev);
+        }
+      };
+
+      const lines = ilText.split(/\r?\n/);
+      for (let lineIdx = 0; lineIdx < lines.length; lineIdx++) {
+        let line = lines[lineIdx].trim();
+        if (!line) continue;
+
+        // Strip inline comments starting with ; or // or *
+        const commentSplit = line.split(/\s*(?:;|\/\/)\s*/);
+        const codePart = commentSplit[0].trim();
+        const inlineComment = commentSplit[1] ? commentSplit[1].trim() : '';
+        if (!codePart) continue;
+
+        // Tokenize: handle CSV-style GX Works2 export ("0","LD","X000") or whitespace-separated
+        let tokens = codePart.includes(',')
+          ? codePart.split(',').map(t => t.trim().replace(/^["']|["']$/g, '')).filter(Boolean)
+          : codePart.split(/\s+/).filter(Boolean);
+
+        if (tokens.length === 0) continue;
+
+        // Strip leading step number if present (e.g., "0 LD X000" or "125 AND M10")
+        if (/^\d+$/.test(tokens[0])) {
+          tokens.shift();
+        }
+        if (tokens.length === 0) continue;
+
+        const op = tokens[0].toUpperCase();
+        const arg1 = tokens[1] ? tokens[1].toUpperCase() : '';
+        const arg2 = tokens[2] ? tokens[2].toUpperCase() : '';
+
+        // Skip structural/program end markers
+        if (['END', 'FEND', 'NOP', 'RET', 'SRET', 'STL', 'RETSTL'].includes(op)) {
+          if (op === 'STL' && arg1) {
+            // STL S20 starts a step ladder block gated by S20
+            const sDev = normalizeDevice(arg1);
+            stack = [{ type: 'VAR', device: sDev, negated: false, edge: null, isVirtual: false }];
+          } else {
+            stack = [];
+            mpsStack = [];
+          }
+          continue;
+        }
+
+        instructionCount++;
+
+        // Handle inline comparison instructions: LD=, AND>, OR<, LD>=, AND<>, etc.
+        const cmpMatch = op.match(/^(LD|AND|OR)(=|<>|>|<|>=|<=)$/);
+        if (cmpMatch) {
+          const mode = cmpMatch[1]; // LD, AND, OR
+          const sym = cmpMatch[2];
+          const exprLabel = `[${arg1}${sym}${arg2}]`;
+          const node = { type: 'VAR', device: exprLabel, negated: false, edge: null, isVirtual: true };
+          if (mode === 'LD') {
+            stack.push(node);
+          } else if (mode === 'AND') {
+            const top = stack.pop();
+            stack.push(makeAnd(top, node));
+          } else if (mode === 'OR') {
+            const top = stack.pop();
+            stack.push(makeOr(top, node));
+          }
+          continue;
+        }
+
+        // Standard Contact Instructions
+        if (['LD', 'LDI', 'LDP', 'LDF'].includes(op)) {
+          const dev = normalizeDevice(arg1);
+          if (inlineComment && !state.comments[dev]) state.comments[dev] = inlineComment;
+          const isVirtual = /^[TCD]/.test(dev);
+          const node = {
+            type: 'VAR',
+            device: dev,
+            negated: op === 'LDI',
+            edge: op === 'LDP' ? 'P' : (op === 'LDF' ? 'F' : null),
+            isVirtual
+          };
+          stack.push(node);
+        } else if (['AND', 'ANI', 'ANDP', 'ANDF'].includes(op)) {
+          const dev = normalizeDevice(arg1);
+          if (inlineComment && !state.comments[dev]) state.comments[dev] = inlineComment;
+          const isVirtual = /^[TCD]/.test(dev);
+          const node = {
+            type: 'VAR',
+            device: dev,
+            negated: op === 'ANI',
+            edge: op === 'ANDP' ? 'P' : (op === 'ANDF' ? 'F' : null),
+            isVirtual
+          };
+          const top = stack.pop();
+          stack.push(makeAnd(top, node));
+        } else if (['OR', 'ORI', 'ORP', 'ORF'].includes(op)) {
+          const dev = normalizeDevice(arg1);
+          if (inlineComment && !state.comments[dev]) state.comments[dev] = inlineComment;
+          const isVirtual = /^[TCD]/.test(dev);
+          const node = {
+            type: 'VAR',
+            device: dev,
+            negated: op === 'ORI',
+            edge: op === 'ORP' ? 'P' : (op === 'ORF' ? 'F' : null),
+            isVirtual
+          };
+          const top = stack.pop();
+          stack.push(makeOr(top, node));
+        } else if (op === 'ANB') {
+          if (stack.length >= 2) {
+            const b = stack.pop();
+            const a = stack.pop();
+            stack.push(makeAnd(a, b));
+          }
+        } else if (op === 'ORB') {
+          if (stack.length >= 2) {
+            const b = stack.pop();
+            const a = stack.pop();
+            stack.push(makeOr(a, b));
+          }
+        } else if (op === 'MPS') {
+          if (stack.length > 0) {
+            mpsStack.push(stack[stack.length - 1]);
+          }
+        } else if (op === 'MRD') {
+          if (mpsStack.length > 0) {
+            stack.push(mpsStack[mpsStack.length - 1]);
+          }
+        } else if (op === 'MPP') {
+          if (mpsStack.length > 0) {
+            stack.push(mpsStack.pop());
+          }
+        } else if (op === 'INV') {
+          if (stack.length > 0) {
+            const top = stack.pop();
+            stack.push({ type: 'NOT', child: top });
+          }
+        } else if (['OUT', 'SET', 'RST'].includes(op)) {
+          const target = normalizeDevice(arg1);
+          if (inlineComment && !state.comments[target]) state.comments[target] = inlineComment;
+          const currentLogic = stack.length > 0 ? stack[stack.length - 1] : { type: 'CONST', value: true };
+
+          // Record Timer/Counter preset in comments if not already present (e.g., OUT T0 K20 -> 2.0s)
+          if ((target.startsWith('T') || target.startsWith('C')) && arg2 && !state.comments[target]) {
+            const kVal = arg2.replace(/^K/i, '');
+            if (target.startsWith('T') && /^\d+$/.test(kVal)) {
+              state.comments[target] = `Timer (${(parseInt(kVal, 10) * 0.1).toFixed(1)}s preset)`;
+            } else {
+              state.comments[target] = `Preset ${arg2}`;
+            }
+          }
+
+          ensureCoil(target);
+          if (op === 'OUT') {
+            coilDefs[target].out = makeOr(coilDefs[target].out, currentLogic);
+          } else if (op === 'SET') {
+            coilDefs[target].set = makeOr(coilDefs[target].set, currentLogic);
+          } else if (op === 'RST') {
+            coilDefs[target].rst = makeOr(coilDefs[target].rst, currentLogic);
+          }
+
+          // Note: In Mitsubishi IL, multiple OUTs in parallel after MPS/MRD/MPP keep stack clean;
+          // if mpsStack is empty, rung finishes.
+          if (mpsStack.length === 0) {
+            stack = [];
+          } else {
+            stack.pop();
+          }
+        }
+      }
+
+      return { coilDefs, coilOrder, instructionCount };
+    }
+
+    /* ============================================================================
+       RECURSIVE FLATTENER (RESOLVES M, S, T, C BACK TO ROOT X/Y INPUTS)
+       ============================================================================ */
+    function flattenAST(node, visited = new Set(), rootTarget = '') {
+      if (!node) return null;
+      if (node.type === 'CONST') return node;
+
+      if (node.type === 'NOT') {
+        const inner = flattenAST(node.child, visited, rootTarget);
+        return { type: 'NOT', child: inner };
+      }
+
+      if (node.type === 'AND') {
+        const flatChildren = [];
+        for (const c of node.children) {
+          const f = flattenAST(c, new Set(visited), rootTarget);
+          if (!f) continue;
+          if (f.type === 'AND') flatChildren.push(...f.children);
+          else flatChildren.push(f);
+        }
+        return flatChildren.length === 1 ? flatChildren[0] : { type: 'AND', children: flatChildren };
+      }
+
+      if (node.type === 'OR') {
+        const flatChildren = [];
+        for (const c of node.children) {
+          const f = flattenAST(c, new Set(visited), rootTarget);
+          if (!f) continue;
+          if (f.type === 'OR') flatChildren.push(...f.children);
+          else flatChildren.push(f);
+        }
+        return flatChildren.length === 1 ? flatChildren[0] : { type: 'OR', children: flatChildren };
+      }
+
+      if (node.type === 'VAR') {
+        const dev = node.device;
+
+        // Self-latch / Seal-in contact check (e.g., Y010 holding itself ON, or M100 holding itself ON)
+        if (dev === rootTarget || visited.has(dev)) {
+          return {
+            ...node,
+            isLatch: true
+          };
+        }
+
+        // Physical X inputs and Y outputs are root leaves (unless Y is used as feedback)
+        if (dev.startsWith('X') || dev.startsWith('Y')) {
+          return { ...node };
+        }
+
+        // Intermediate internal relay M or Step relay S: expand recursively if defined in IL!
+        if ((dev.startsWith('M') || dev.startsWith('S')) && state.coilDefinitions[dev]) {
+          const def = state.coilDefinitions[dev];
+          let combinedDef = null;
+
+          if (def.out) {
+            combinedDef = def.out;
+          }
+          if (def.set) {
+            // SET/RST coil: (SET_COND OR Self_Latch) AND NOT(RST_COND)
+            const latchNode = { type: 'VAR', device: dev, negated: false, edge: null, isLatch: true };
+            const setBranch = makeOr(def.set, latchNode);
+            const fullSetRst = def.rst ? makeAnd(setBranch, { type: 'NOT', child: def.rst }) : setBranch;
+            combinedDef = makeOr(combinedDef, fullSetRst);
+          }
+
+          if (combinedDef) {
+            const nextVisited = new Set(visited);
+            nextVisited.add(dev);
+            const expanded = flattenAST(combinedDef, nextVisited, rootTarget);
+            if (expanded) {
+              if (node.negated) {
+                return { type: 'NOT', child: expanded, alias: dev };
+              }
+              return { ...expanded, alias: dev };
+            }
+          }
+        }
+
+        // Timers (T), Counters (C), Data Comparisons ([D10>K5]), or undefined M bits remain interactive virtual leaves
+        return {
+          ...node,
+          isVirtual: true
+        };
+      }
+
+      return node;
+    }
+
+    function getTargetAST(targetDev) {
+      const def = state.coilDefinitions[targetDev];
+      if (!def) return null;
+
+      let rawTree = null;
+      if (def.out) rawTree = def.out;
+      if (def.set) {
+        const selfLatch = { type: 'VAR', device: targetDev, negated: false, edge: null, isLatch: true };
+        const setWithLatch = makeOr(def.set, selfLatch);
+        const setRstTree = def.rst ? makeAnd(setWithLatch, { type: 'NOT', child: def.rst }) : setWithLatch;
+        rawTree = makeOr(rawTree, setRstTree);
+      }
+      return flattenAST(rawTree, new Set([targetDev]), targetDev);
+    }
+
+    /* ============================================================================
+       AST EVALUATION & ROOT-CAUSE BLOCKER SOLVER
+       ============================================================================ */
+    function getRawDeviceState(dev) {
+      if (dev.startsWith('X')) return !!state.xStates[dev];
+      if (dev.startsWith('Y')) return !!state.yStates[dev];
+      // For M/S latches that survived as self-latch references:
+      if (dev.startsWith('M') || dev.startsWith('S')) {
+        // If target Y is currently ON on the PLC, assume its internal seal-in latch is also holding unless reset
+        const target = document.getElementById('target-coil-select')?.value || '';
+        if (target.startsWith('Y') && state.yStates[target]) return true;
+        return !!state.virtualStates[dev];
+      }
+      return !!state.virtualStates[dev];
+    }
+
+    function evaluateAST(node) {
+      if (!node) return false;
+      if (node.type === 'CONST') return !!node.value;
+      if (node.type === 'NOT') return !evaluateAST(node.child);
+      if (node.type === 'AND') return node.children.every(evaluateAST);
+      if (node.type === 'OR') return node.children.some(evaluateAST);
+      if (node.type === 'VAR') {
+        const raw = getRawDeviceState(node.device);
+        return node.negated ? !raw : raw;
+      }
+      return false;
+    }
+
+    // Collect all virtual devices (T, C, [D>K], or latch M) referenced in an AST
+    function collectVirtualDevices(node, set = new Set()) {
+      if (!node) return set;
+      if (node.type === 'VAR') {
+        if (node.isVirtual || node.device.startsWith('T') || node.device.startsWith('C') || node.device.startsWith('[') || node.device.startsWith('M') || node.device.startsWith('S')) {
+          set.add(node.device);
+        }
+      } else if (node.type === 'NOT') {
+        collectVirtualDevices(node.child, set);
+      } else if (node.children) {
+        node.children.forEach(c => collectVirtualDevices(c, set));
+      }
+      return set;
+    }
+
+    // Find minimal missing leaves needed to make `node` evaluate to `desiredValue` (true or false)
+    function findBlockers(node, desiredValue = true) {
+      if (!node) return [];
+      if (node.type === 'CONST') {
+        return node.value === desiredValue ? [] : [{ impossible: true }];
+      }
+      if (node.type === 'NOT') {
+        return findBlockers(node.child, !desiredValue);
+      }
+      if (node.type === 'VAR') {
+        const currentEval = evaluateAST(node);
+        if (currentEval === desiredValue) return [];
+        const rawCurrent = getRawDeviceState(node.device);
+        const expectedRaw = node.negated ? !desiredValue : desiredValue;
+        return [{
+          device: node.device,
+          expectedRaw,
+          actualRaw: rawCurrent,
+          negated: node.negated,
+          isLatch: !!node.isLatch,
+          isVirtual: !!node.isVirtual
+        }];
+      }
+      if (node.type === 'AND') {
+        if (desiredValue === true) {
+          // Every child MUST be true; combine all blockers
+          let all = [];
+          for (const c of node.children) {
+            all = all.concat(findBlockers(c, true));
+          }
+          // Deduplicate by device
+          const seen = new Set();
+          return all.filter(item => {
+            if (item.impossible) return true;
+            const key = `${item.device}:${item.expectedRaw}`;
+            if (seen.has(key)) return false;
+            seen.add(key);
+            return true;
+          });
+        } else {
+          // To make AND false, only ONE child needs to become false; pick the easiest branch
+          let best = null;
+          for (const c of node.children) {
+            const b = findBlockers(c, false);
+            if (!best || b.length < best.length) best = b;
+          }
+          return best || [];
+        }
+      }
+      if (node.type === 'OR') {
+        if (desiredValue === true) {
+          // Pick the OR branch that has the FEWEST missing conditions (closest to turning ON!)
+          let best = null;
+          for (const c of node.children) {
+            const b = findBlockers(c, true);
+            if (!best || b.length < best.length) best = b;
+          }
+          return best || [];
+        } else {
+          // To turn an OR off, ALL branches must be forced false
+          let all = [];
+          for (const c of node.children) {
+            all = all.concat(findBlockers(c, false));
+          }
+          return all;
+        }
+      }
+      return [];
+    }
+
+    /* ============================================================================
+       HUMAN-READABLE BOOLEAN FORMULA FORMATTER
+       ============================================================================ */
+    function formatASTToFormula(node, includeComments = true) {
+      if (!node) return '';
+      if (node.type === 'CONST') return node.value ? 'TRUE' : 'FALSE';
+      if (node.type === 'NOT') {
+        const inner = formatASTToFormula(node.child, includeComments);
+        return `NOT(${inner})`;
+      }
+      if (node.type === 'VAR') {
+        const prefix = node.negated ? 'NOT ' : '';
+        const edgeTag = node.edge ? `[${node.edge === 'P' ? '↑' : '↓'}]` : '';
+        const latchTag = node.isLatch ? ' [Latch]' : '';
+        const comment = includeComments && state.comments[node.device] ? ` (${state.comments[node.device]})` : '';
+        return `${prefix}${node.device}${edgeTag}${comment}${latchTag}`;
+      }
+      if (node.type === 'AND') {
+        return '(' + node.children.map(c => formatASTToFormula(c, includeComments)).join(' AND ') + ')';
+      }
+      if (node.type === 'OR') {
+        return '[\n  ' + node.children.map(c => formatASTToFormula(c, includeComments)).join('\n  OR ') + '\n]';
+      }
+      return '';
+    }
+
+    /* ============================================================================
+       VISUAL INTERACTIVE TREE RENDERER
+       ============================================================================ */
+    function renderVisualTree(node, depth = 0) {
+      if (!node) return '';
+      const evalOk = evaluateAST(node);
+      const badgeClass = evalOk
+        ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
+        : 'bg-rose-500/15 text-rose-300 border-rose-500/40';
+      const statusWord = evalOk ? 'TRUE' : 'FALSE';
+
+      if (node.type === 'VAR') {
+        const raw = getRawDeviceState(node.device);
+        const comment = state.comments[node.device] || '';
+        const isClickable = node.device.startsWith('X') || node.device.startsWith('Y');
+        const clickAttr = isClickable ? `onclick="toggleIO('${node.device}')"` : `onclick="toggleVirtual('${node.device.replace(/'/g, "\\'")}')"`;
+        const contactType = node.negated ? 'NC (ANI/LDI)' : (node.edge === 'P' ? 'Pulse ↑ (LDP/ANDP)' : (node.edge === 'F' ? 'Pulse ↓ (LDF/ANDF)' : 'NO (LD/AND)'));
+
+        return `
+          <div ${clickAttr}
+            class="cursor-pointer flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border transition hover:brightness-110 ${badgeClass}"
+            style="margin-left: ${depth * 14}px">
+            <div class="flex items-center gap-2">
+              <span class="font-bold">${node.negated ? '/' : ''}${node.device}</span>
+              <span class="text-[10px] px-1.5 py-0.2 rounded bg-slate-900/80 text-slate-400 border border-slate-700">${contactType}</span>
+              ${node.isLatch ? '<span class="text-[10px] px-1.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40">Seal-In Latch</span>' : ''}
+              ${comment ? `<span class="font-sans text-xs text-slate-200">${comment}</span>` : ''}
+            </div>
+            <div class="flex items-center gap-2 text-[11px]">
+              <span class="text-slate-400">Pin=${raw ? '1 (ON)' : '0 (OFF)'}</span>
+              <span class="font-bold px-1.5 py-0.5 rounded bg-slate-950/70">${statusWord}</span>
+            </div>
+          </div>
+        `;
+      }
+
+      if (node.type === 'NOT') {
+        return `
+          <div class="border-l-2 border-amber-500/50 pl-2 space-y-1" style="margin-left: ${depth * 14}px">
+            <div class="text-[11px] font-bold text-amber-300 flex items-center gap-2">
+              <span>NOT / INVERTED BLOCK ${node.alias ? `(from ${node.alias})` : ''}</span>
+              <span class="px-1.5 rounded border ${badgeClass}">${statusWord}</span>
+            </div>
+            ${renderVisualTree(node.child, depth + 1)}
+          </div>
+        `;
+      }
+
+      if (node.type === 'AND' || node.type === 'OR') {
+        const label = node.type === 'AND' ? 'AND — ALL Conditions Required' : 'OR — ANY One Branch Required';
+        const borderCol = evalOk ? 'border-emerald-500/40' : 'border-rose-500/40';
+        return `
+          <div class="border-l-2 ${borderCol} pl-2.5 py-1 space-y-1.5" style="margin-left: ${depth * 14}px">
+            <div class="flex items-center gap-2 text-[11px] font-bold text-slate-300">
+              <span class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700">${node.type}</span>
+              <span>${label}</span>
+              ${node.alias ? `<span class="text-sky-400">[Expanded ${node.alias}]</span>` : ''}
+              <span class="px-1.5 rounded border ${badgeClass}">${statusWord}</span>
+            </div>
+            <div class="space-y-1">
+              ${node.children.map(c => renderVisualTree(c, 0)).join('')}
+            </div>
+          </div>
+        `;
+      }
+
+      return '';
+    }
+
+    /* ============================================================================
+       MAIN COMPILE & DIAGNOSTIC ORCHESTRATION
+       ============================================================================ */
+    function parseAndAnalyze() {
+      const ilText = document.getElementById('il-textarea').value;
+      const csvText = document.getElementById('comment-textarea').value;
+
+      if (!ilText.trim()) {
+        showToast('Please paste or upload a Mitsubishi Instruction List first.', 'warning');
+        return;
+      }
+
+      // Reset comments and parse CSV first, then allow inline IL comments to supplement
+      state.comments = parseDeviceComments(csvText);
+      const parsed = parseMitsubishiIL(ilText);
+      state.coilDefinitions = parsed.coilDefs;
+      state.allCoils = parsed.coilOrder;
+
+      // Populate Target Selector Dropdown
+      const select = document.getElementById('target-coil-select');
+      const prevSelection = select.value;
+      select.innerHTML = '';
+
+      // Sort coils: Y outputs first (sorted naturally), then M, S, T, C
+      const sortedCoils = [...state.allCoils].sort((a, b) => {
+        const rank = (d) => d.startsWith('Y') ? 1 : (d.startsWith('M') ? 2 : (d.startsWith('S') ? 3 : 4));
+        if (rank(a) !== rank(b)) return rank(a) - rank(b);
+        return a.localeCompare(b, undefined, { numeric: true });
+      });
+
+      if (sortedCoils.length === 0) {
+        select.innerHTML = '<option value="">No OUT/SET coils found in IL</option>';
+        showToast('No OUT or SET output coils were found in the pasted text.', 'warning');
+        return;
+      }
+
+      sortedCoils.forEach(coil => {
+        const opt = document.createElement('option');
+        opt.value = coil;
+        const cmt = state.comments[coil] ? ` — ${state.comments[coil]}` : '';
+        const typeTag = coil.startsWith('Y') ? '[OUTPUT]' : (coil.startsWith('M') ? '[RELAY]' : '[STEP/TIMER]');
+        opt.textContent = `${typeTag} ${coil}${cmt}`;
+        select.appendChild(opt);
+      });
+
+      if (prevSelection && sortedCoils.includes(prevSelection)) {
+        select.value = prevSelection;
+      } else {
+        const firstY = sortedCoils.find(c => c.startsWith('Y'));
+        select.value = firstY || sortedCoils[0];
+      }
+
+      const yCount = sortedCoils.filter(c => c.startsWith('Y')).length;
+      const mCount = sortedCoils.filter(c => c.startsWith('M') || c.startsWith('S')).length;
+      document.getElementById('parser-stats-bar').innerHTML = `
+        <span class="text-emerald-400 font-semibold">Compiled ${parsed.instructionCount} IL instructions</span>
+        <span>• <strong>${yCount}</strong> Y Outputs • <strong>${mCount}</strong> Internal M/S Coils • <strong>${Object.keys(state.comments).length}</strong> Comments</span>
+      `;
+
+      runDiagnostic();
+      showToast(`Parsed ${yCount} Y outputs and ${mCount} internal coils successfully.`, 'success');
+    }
+
+    function toggleVirtual(dev) {
+      state.virtualStates[dev] = !state.virtualStates[dev];
+      runDiagnostic();
+    }
+
+    function runDiagnostic() {
+      const target = document.getElementById('target-coil-select').value;
+      const mode = document.getElementById('diagnostic-mode-select').value; // 'why_off' | 'why_on'
+      state.highlightedMissing.clear();
+
+      // Update Quick-Pick Y Pills
+      renderQuickYPills(target);
+
+      if (!target || !state.coilDefinitions[target]) {
+        renderLedGrids();
+        return;
+      }
+
+      const ast = getTargetAST(target);
+      const logicResult = evaluateAST(ast);
+      const targetComment = state.comments[target] || 'No Description';
+
+      // Render virtual device override chips (Timers T, Counters C, Data Comparisons, Latches)
+      const virtuals = Array.from(collectVirtualDevices(ast));
+      const virtualPanel = document.getElementById('virtual-devices-panel');
+      const virtualList = document.getElementById('virtual-devices-list');
+      if (virtuals.length > 0) {
+        virtualPanel.classList.remove('hidden');
+        virtualList.innerHTML = virtuals.map(v => {
+          const isOn = getRawDeviceState(v);
+          const cmt = state.comments[v] ? ` (${state.comments[v]})` : '';
+          return `
+            <button type="button" onclick="toggleVirtual('${v.replace(/'/g, "\\'")}')"
+              class="px-2.5 py-1 rounded-lg border font-mono text-xs flex items-center gap-1.5 transition ${
+                isOn
+                  ? 'bg-emerald-600/30 border-emerald-400 text-emerald-200 font-bold'
+                  : 'bg-slate-900 border-slate-700 text-slate-300 hover:border-indigo-400'
+              }">
+              <span class="w-2 h-2 rounded-full ${isOn ? 'bg-emerald-400' : 'bg-slate-600'}"></span>
+              <span>${v}${cmt}: ${isOn ? 'TRUE / DONE' : 'FALSE'}</span>
+            </button>
+          `;
+        }).join('');
+      } else {
+        virtualPanel.classList.add('hidden');
+      }
+
+      // Verdict Badge
+      const verdictBox = document.getElementById('verdict-badge-box');
+      const verdictText = document.getElementById('verdict-status-text');
+      if (logicResult) {
+        verdictBox.className = 'sm:w-64 rounded-lg border border-emerald-500/50 bg-emerald-950/40 p-2.5 flex flex-col justify-center';
+        verdictText.className = 'text-sm font-mono font-bold text-emerald-400 mt-0.5';
+        verdictText.textContent = `${target} LOGIC = TRUE (ON)`;
+      } else {
+        verdictBox.className = 'sm:w-64 rounded-lg border border-rose-500/50 bg-rose-950/40 p-2.5 flex flex-col justify-center';
+        verdictText.className = 'text-sm font-mono font-bold text-rose-400 mt-0.5';
+        verdictText.textContent = `${target} LOGIC = FALSE (OFF)`;
+      }
+
+      // Hardware vs Logic Mismatch Alert (only for physical Y outputs)
+      const hwBox = document.getElementById('hardware-alert-box');
+      if (target.startsWith('Y')) {
+        const physicalYOn = !!state.yStates[target];
+        if (logicResult && !physicalYOn) {
+          hwBox.className = 'rounded-xl border border-amber-500/60 bg-amber-950/40 p-3.5 text-xs text-amber-100 leading-relaxed';
+          hwBox.innerHTML = `
+            <div class="font-bold text-amber-300 uppercase tracking-wide mb-1">
+              ⚠ Logic Satisfied, But ${target} LED Checkbox is OFF!
+            </div>
+            All input conditions for <strong>${target} (${targetComment})</strong> are <strong>TRUE</strong>.
+            If the physical <strong>${target}</strong> LED on the FX3U-128MR is <strong>OFF</strong>, check:
+            (1) PLC RUN/STOP switch, (2) Master Control (MC/MCR) or Jump (CJ) zone active, or (3) Duplicate OUT ${target} coil later in the program.
+            If the physical <strong>${target}</strong> LED IS actually ON, click <strong>${target}</strong> in the Y panel above — your PLC logic is fine and the fault is downstream (relay contact, 24V/220V fuse, broken wire in drag chain, or jammed hydraulic solenoid spool).
+          `;
+        } else if (!logicResult && physicalYOn) {
+          hwBox.className = 'rounded-xl border border-rose-500/60 bg-rose-950/40 p-3.5 text-xs text-rose-100 leading-relaxed';
+          hwBox.innerHTML = `
+            <div class="font-bold text-rose-300 uppercase tracking-wide mb-1">
+              ⚠ Forced Output / Welded Relay Warning on ${target}!
+            </div>
+            Your Boolean logic evaluates to <strong>FALSE</strong>, yet you marked <strong>${target}</strong> LED as <strong>ON</strong>. Check if ${target} was forced ON in GX Works2, or if a mechanical relay contact on the FX3U output block is welded closed.
+          `;
+        } else {
+          hwBox.className = 'hidden';
+        }
+      } else {
+        hwBox.className = 'hidden';
+      }
+
+      // Root-Cause Blocker Summary
+      const desired = (mode === 'why_off');
+      const blockers = findBlockers(ast, desired);
+      const rcContent = document.getElementById('root-cause-content');
+      const scorePill = document.getElementById('branch-score-pill');
+
+      if (blockers.length === 0) {
+        scorePill.textContent = '0 Blockers';
+        if (desired) {
+          rcContent.innerHTML = `
+            <div class="p-3 rounded-lg bg-emerald-950/40 border border-emerald-500/40 text-emerald-200 text-xs">
+              <strong>All permissive conditions for ${target} (${targetComment}) are currently SATISFIED!</strong><br/>
+              The PLC ladder logic is commanding <strong>${target} = ON</strong>. If the cylinder/motor still does not move, inspect the external hydraulic valve coil, contactor, or hydraulic pressure gauge.
+            </div>
+          `;
+        } else {
+          rcContent.innerHTML = `
+            <div class="p-3 rounded-lg bg-emerald-950/40 border border-emerald-500/40 text-emerald-200 text-xs">
+              <strong>${target} (${targetComment}) logic is already FALSE (OFF).</strong>
+            </div>
+          `;
+        }
+      } else {
+        scorePill.textContent = `${blockers.length} Missing Condition${blockers.length > 1 ? 's' : ''}`;
+        blockers.forEach(b => {
+          if (b.device && (b.device.startsWith('X') || b.device.startsWith('Y'))) {
+            state.highlightedMissing.add(b.device);
+          }
+        });
+
+        const heading = desired
+          ? `To turn <strong>${target} (${targetComment})</strong> <span class="text-emerald-400 font-bold">ON</span>, fix the following <strong>${blockers.length}</strong> blocking condition(s) on the closest logic path:`
+          : `To turn <strong>${target} (${targetComment})</strong> <span class="text-rose-400 font-bold">OFF</span>, break the following <strong>${blockers.length}</strong> active condition(s):`;
+
+        const itemsHtml = blockers.map(b => {
+          if (b.impossible) {
+            return `<div class="p-2.5 rounded-lg bg-rose-950/50 border border-rose-500/40 text-rose-200 text-xs">Unreachable constant condition in ladder rung.</div>`;
+          }
+          const cmt = state.comments[b.device] || 'Unlabeled Device';
+          const actionHint = b.expectedRaw
+            ? `Expected <span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold">1 (ON / 24V)</span>, currently <span class="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 font-bold">0 (OFF)</span>`
+            : `Expected <span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold">0 (OFF / NC Closed)</span>, currently <span class="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 font-bold">1 (ON / Tripped)</span>`;
+
+          const canClick = b.device.startsWith('X') || b.device.startsWith('Y');
+          const toggleBtn = canClick
+            ? `<button onclick="toggleIO('${b.device}')" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-sky-600 text-white text-[11px] font-semibold transition shrink-0">Simulate Fix</button>`
+            : `<button onclick="toggleVirtual('${b.device.replace(/'/g, "\\'")}')" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-indigo-600 text-white text-[11px] font-semibold transition shrink-0">Toggle State</button>`;
+
+          return `
+            <div class="p-3 rounded-lg bg-rose-950/35 border border-rose-500/50 flex flex-wrap items-center justify-between gap-2">
+              <div class="space-y-0.5">
+                <div class="flex items-center gap-2">
+                  <span class="font-mono text-sm font-bold text-rose-300">${b.device}</span>
+                  <span class="text-xs font-semibold text-white">${cmt}</span>
+                  ${b.isLatch ? '<span class="text-[10px] px-1.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40">Latch / Seal-In</span>' : ''}
+                </div>
+                <div class="text-xs text-slate-300 font-mono">${actionHint}</div>
+              </div>
+              ${toggleBtn}
+            </div>
+          `;
+        }).join('');
+
+        rcContent.innerHTML = `<p class="text-xs text-slate-300 mb-2">${heading}</p><div class="space-y-2">${itemsHtml}</div>`;
+      }
+
+      // Render Synthesized Boolean Equation
+      const formulaStr = `${target} (${targetComment}) =\n${formatASTToFormula(ast, true)}`;
+      state.lastFormulaPlainText = formulaStr;
+      document.getElementById('boolean-formula-display').textContent = formulaStr;
+
+      // Render Visual Interactive Tree
+      document.getElementById('logic-tree-container').innerHTML = renderVisualTree(ast, 0);
+
+      // Re-render LED panel so missing inputs pulse red!
+      renderLedGrids();
+    }
+
+    function renderQuickYPills(selectedTarget) {
+      const container = document.getElementById('y-quick-pills');
+      const yCoils = state.allCoils.filter(c => c.startsWith('Y')).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+      if (yCoils.length === 0) {
+        container.innerHTML = '<span class="text-xs text-slate-500">None loaded yet</span>';
+        return;
+      }
+      container.innerHTML = yCoils.map(y => {
+        const ast = getTargetAST(y);
+        const isLogicTrue = evaluateAST(ast);
+        const isSelected = y === selectedTarget;
+        const shortCmt = state.comments[y] ? ` ${state.comments[y].slice(0, 18)}` : '';
+        return `
+          <button type="button" onclick="selectTargetCoil('${y}')"
+            class="px-2.5 py-1 rounded-md font-mono text-[11px] border transition flex items-center gap-1.5 ${
+              isSelected
+                ? 'ring-2 ring-sky-400 bg-slate-800 text-white border-sky-400 font-bold'
+                : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-slate-500'
+            }">
+            <span class="w-2 h-2 rounded-full ${isLogicTrue ? 'bg-emerald-400' : 'bg-rose-500'}"></span>
+            <span>${y}</span>
+            <span class="font-sans text-[10px] text-slate-400">${shortCmt}</span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function selectTargetCoil(coil) {
+      document.getElementById('target-coil-select').value = coil;
+      runDiagnostic();
+    }
+
+    /* ============================================================================
+       FILE UPLOAD, CLIPBOARD & MACHINE PROFILE STORAGE
+       ============================================================================ */
+    function handleFileUpload(event, targetTextareaId) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        document.getElementById(targetTextareaId).value = e.target.result;
+        showToast(`Loaded "${file.name}"`, 'success');
+      };
+      reader.readAsText(file);
+    }
+
+    function copyFormulaText() {
+      if (!state.lastFormulaPlainText) return;
+      const temp = document.createElement('textarea');
+      temp.value = state.lastFormulaPlainText;
+      document.body.appendChild(temp);
+      temp.select();
+      document.execCommand('copy');
+      document.body.removeChild(temp);
+      showToast('Copied synthesized Boolean formula to clipboard.', 'success');
+    }
+
+    const STORAGE_KEY = 'fx3u_extrusion_machine_profiles_v1';
+
+    function getSavedProfiles() {
+      try {
+        return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+      } catch {
+        return {};
+      }
+    }
+
+    function refreshProfilesDropdown() {
+      const select = document.getElementById('saved-profiles-select');
+      const profiles = getSavedProfiles();
+      const names = Object.keys(profiles);
+      select.innerHTML = `<option value="">Saved Machines (${names.length})...</option>`;
+      names.forEach(name => {
+        const opt = document.createElement('option');
+        opt.value = name;
+        opt.textContent = name;
+        select.appendChild(opt);
+      });
+    }
+
+    function saveMachineProfile() {
+      const name = (document.getElementById('machine-name-input').value || '').trim();
+      if (!name) {
+        showToast('Enter a Machine Name before saving.', 'warning');
+        return;
+      }
+      const profiles = getSavedProfiles();
+      profiles[name] = {
+        name,
+        il: document.getElementById('il-textarea').value,
+        csv: document.getElementById('comment-textarea').value,
+        savedAt: new Date().toISOString()
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(profiles));
+      refreshProfilesDropdown();
+      showToast(`Saved machine profile "${name}" offline.`, 'success');
+    }
+
+    function loadSavedProfile(name) {
+      if (!name) return;
+      const profiles = getSavedProfiles();
+      const p = profiles[name];
+      if (!p) return;
+      document.getElementById('machine-name-input').value = p.name;
+      document.getElementById('il-textarea').value = p.il || '';
+      document.getElementById('comment-textarea').value = p.csv || '';
+      parseAndAnalyze();
+      showToast(`Loaded "${name}"`, 'info');
+    }
+
+    function exportProfileJSON() {
+      const payload = {
+        machineName: document.getElementById('machine-name-input').value || 'FX3U_Machine',
+        il: document.getElementById('il-textarea').value,
+        csv: document.getElementById('comment-textarea').value,
+        xStates: state.xStates,
+        yStates: state.yStates
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${payload.machineName.replace(/[^a-z0-9_-]/gi, '_')}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Exported machine profile JSON.', 'success');
+    }
+
+    function importProfileJSON(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const data = JSON.parse(e.target.result);
+          if (data.machineName) document.getElementById('machine-name-input').value = data.machineName;
+          if (typeof data.il === 'string') document.getElementById('il-textarea').value = data.il;
+          if (typeof data.csv === 'string') document.getElementById('comment-textarea').value = data.csv;
+          if (data.xStates) Object.assign(state.xStates, data.xStates);
+          if (data.yStates) Object.assign(state.yStates, data.yStates);
+          parseAndAnalyze();
+          showToast(`Imported "${data.machineName || file.name}"`, 'success');
+        } catch {
+          showToast('Invalid JSON file.', 'error');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    /* ============================================================================
+       BUILT-IN ALUMINUM EXTRUSION HOT LOG SHEAR DEMO PROGRAM
+       ============================================================================ */
+    const DEMO_HOT_SHEAR_IL = `; === MITSUBISHI FX3U-128MR: ALUMINUM EXTRUSION HOT LOG SHEAR ===
+; Rung 1: Master Safety & Hydraulic System Ready (M0)
+0   LD   X000        ; Control Power ON
+1   ANI  X001        ; Panel E-Stop (NC)
+2   ANI  X002        ; Shear Guard Door Open (NC)
+3   AND  X003        ; Main Hydraulic Pump Running
+4   AND  X004        ; Hydraulic Oil Temp Normal (<60C)
+5   AND  X005        ; System Pressure OK (180 Bar)
+6   OUT  M0          ; Master System Healthy Relay
+
+; Rung 2: Auto Mode Ready (M10)
+10  LD   M0
+11  AND  X006        ; Auto Mode Selector
+12  ANI  X007        ; Maintenance Lockout Switch
+13  OUT  M10         ; Auto Cycle Permissive
+
+; Rung 3: Billet Clamp Solenoid (Y010)
+18  LD   M10
+19  AND  X010        ; Billet Log Present Photo-Eye
+20  AND  X011        ; Shear Blade At Top Home Limit
+21  OR   Y010        ; Seal-in Clamp Holding
+22  AND  M0
+23  ANI  X015        ; Unclamp PB / Cycle Done
+24  OUT  Y010        ; Billet Clamp Cylinder Solenoid
+
+; Rung 4: Shear Cut Permissive Interlock (M100 -> M105)
+28  LD   Y010        ; Clamp Command Active
+29  AND  X012        ; Billet Clamp Closed Prox Switch
+30  AND  X013        ; Billet Clamp Pressure Switch
+31  AND  X014        ; Butt Pusher Retracted Home
+32  OUT  M100        ; Mechanical Clamp Verified
+
+36  LD   M100
+37  AND  M10         ; Auto Mode
+38  AND  X016        ; Extrusion Press Container Clear
+39  OR   X017        ; Two-Hand Manual Shear Cut PB
+40  AND  M0          ; Master Safety Must Be OK
+41  OUT  M105        ; Shear Cut Command Permissive
+
+; Rung 5: Hot Shear Blade Down Solenoid (Y011)
+45  LD   M105
+46  ANI  X020        ; Shear Bottom Cut Limit Switch
+47  ANI  Y012        ; Interlock Against Blade Return Solenoid
+48  OUT  Y011        ; Hot Shear Blade Down Solenoid
+
+; Rung 6: Shear Dwell Timer & Blade Return Solenoid (Y012)
+52  LD   X020        ; Shear Bottom Cut Limit Reached
+53  OUT  T0 K15      ; 1.5s Bottom Dwell Timer
+
+56  LD   T0
+57  OR   X021        ; Manual Blade Return PB
+58  AND  M0
+59  ANI  X011        ; Stop at Top Home Limit
+60  ANI  Y011        ; Interlock Against Blade Down
+61  OUT  Y012        ; Hot Shear Blade Return Solenoid
+
+; Rung 7: Billet Heater Zone 1 Contactor (Y020)
+65  LD   M0
+66  AND  X022        ; Induction/Gas Heater Enable
+67  ANI  X023        ; Over-Temperature Trip Alarm
+68  OUT  Y020        ; Billet Heater Main Contactor
+70  END`;
+
+    const DEMO_HOT_SHEAR_CSV = `Device,Comment
+X000,Control Power ON
+X001,Panel E-Stop (NC)
+X002,Shear Guard Door Switch (NC)
+X003,Main Hydraulic Pump Running
+X004,Hydraulic Oil Temp OK (<60C)
+X005,Hydraulic System Pressure OK (180 Bar)
+X006,Auto Mode Selector
+X007,Maintenance Lockout Key
+X010,Billet Log Present Sensor
+X011,Shear Blade Top Home Limit
+X012,Billet Clamp Closed Prox Switch
+X013,Billet Clamp Hydraulic Pressure Switch
+X014,Butt Pusher Retracted Home
+X015,Cycle Complete / Unclamp Reset
+X016,Press Container Clear Interlock
+X017,Manual Two-Hand Shear Cut PB
+X020,Shear Blade Bottom Cut Limit
+X021,Manual Blade Return PB
+X022,Billet Heater Zone 1 Enable
+X023,Billet Heater Over-Temp Trip
+Y010,Billet Clamp Cylinder Solenoid
+Y011,Hot Shear Blade Down Solenoid
+Y012,Hot Shear Blade Return Solenoid
+Y020,Billet Heater Main Contactor
+M0,Master Safety & Hydraulic Ready
+M10,Auto Mode Permissive
+M100,Mechanical Clamp Verified
+M105,Shear Cut Command Permissive
+T0,Bottom Cut Dwell Timer (1.5s)`;
+
+    function loadHotShearDemo() {
+      document.getElementById('machine-name-input').value = 'Hot Log Shear #1 (FX3U-128MR)';
+      document.getElementById('il-textarea').value = DEMO_HOT_SHEAR_IL;
+      document.getElementById('comment-textarea').value = DEMO_HOT_SHEAR_CSV;
+      parseAndAnalyze();
+      selectTargetCoil('Y011');
+    }
+
+    function loadDemoScenario(type) {
+      loadHotShearDemo();
+      clearAllIO();
+      if (type === 'stuck_clamp') {
+        // Turn on normal running inputs, leaving X012 (Clamp Closed Prox) OFF!
+        ['X000', 'X003', 'X004', 'X005', 'X006', 'X010', 'X011', 'X013', 'X014', 'X016', 'Y010'].forEach(addr => {
+          if (addr.startsWith('X')) state.xStates[addr] = true;
+          if (addr.startsWith('Y')) state.yStates[addr] = true;
+        });
+        selectTargetCoil('Y011');
+        showToast('Simulated Breakdown: Y011 (Shear Down) stalled because X012 (Clamp Closed Prox) is missing!', 'warning');
+      }
+    }
+
+    /* ============================================================================
+       INITIALIZATION ON LOAD
+       ============================================================================ */
+    window.addEventListener('DOMContentLoaded', () => {
+      refreshProfilesDropdown();
+      clearAllIO();
+      renderQuickYPills('');
+      renderLedGrids();
+    });
+  </script>
+</body>
+</html>
