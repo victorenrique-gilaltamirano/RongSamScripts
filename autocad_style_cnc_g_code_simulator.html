@@ -1,0 +1,2074 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CNC G-Code Studio — AutoCAD-Style Simulator</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <!-- FontAwesome for CAD Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        cad: {
+                            bg: '#181a1f',
+                            panel: '#21252b',
+                            ribbon: '#282c34',
+                            border: '#343a46',
+                            hover: '#323842',
+                            accent: '#00a8e8',
+                            cyan: '#00e5ff',
+                            green: '#00e676',
+                            yellow: '#ffea00',
+                            orange: '#ff9100',
+                            red: '#ff5252',
+                            canvas: '#121417'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Custom scrollbars for CAD aesthetic */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #181a1f;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #343a46;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #4b5363;
+        }
+
+        /* Editor overlay synchronization */
+        .editor-container {
+            position: relative;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 13px;
+            line-height: 22px;
+        }
+        #gcode-textarea {
+            background: transparent;
+            color: transparent;
+            caret-color: #00e5ff;
+            resize: none;
+            outline: none;
+            white-space: pre;
+            overflow-wrap: normal;
+            overflow-x: auto;
+        }
+        #gcode-highlight {
+            pointer-events: none;
+            white-space: pre;
+            overflow: hidden;
+        }
+        .cad-crosshair {
+            cursor: crosshair;
+        }
+        .cad-grabbing {
+            cursor: grabbing !important;
+        }
+    </style>
+</head>
+<body class="bg-cad-bg text-gray-200 font-sans h-screen w-screen overflow-hidden flex flex-col select-none">
+
+    <!-- 1. TOP APPLICATION HEADER & CHEAT-SHEET BANNER -->
+    <header class="bg-cad-panel border-b border-cad-border px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <div class="flex items-center gap-2.5">
+            <div class="w-7 h-7 rounded bg-cad-accent flex items-center justify-center text-gray-900 font-bold shadow">
+                <i class="fa-solid fa-compass-drafting"></i>
+            </div>
+            <div>
+                <h1 class="text-sm font-bold tracking-wide text-white flex items-center gap-2">
+                    CNC G-CODE STUDIO
+                    <span class="text-[10px] font-mono bg-cad-ribbon text-cad-cyan px-1.5 py-0.5 rounded border border-cad-border">CAD/CAM SIMULATOR</span>
+                </h1>
+            </div>
+        </div>
+
+        <!-- Quick-Reference Cheat-Sheet Label (Explicitly requested by user) -->
+        <div class="flex-1 max-w-4xl bg-cad-canvas/90 border border-cad-border rounded px-2.5 py-1 flex items-center gap-2 overflow-x-auto text-xs">
+            <span class="text-cad-yellow font-semibold shrink-0 flex items-center gap-1">
+                <i class="fa-solid fa-circle-info"></i> Available Commands:
+            </span>
+            <div class="flex items-center gap-2 font-mono text-[11px] text-gray-300 whitespace-nowrap">
+                <span class="px-1.5 py-0.5 rounded bg-cad-ribbon text-cad-cyan" title="Rapid Positioning">G00</span>
+                <span class="px-1.5 py-0.5 rounded bg-cad-ribbon text-cad-green" title="Linear Interpolation">G01</span>
+                <span class="px-1.5 py-0.5 rounded bg-cad-ribbon text-emerald-400" title="Clockwise Circular Arc">G02</span>
+                <span class="px-1.5 py-0.5 rounded bg-cad-ribbon text-teal-300" title="Counter-Clockwise Circular Arc">G03</span>
+                <span class="px-1.5 py-0.5 rounded bg-cad-ribbon text-purple-300" title="Inches / Millimeters">G20/G21</span>
+                <span class="px-1.5 py-0.5 rounded bg-cad-ribbon text-blue-300" title="Return to Machine Home">G28</span>
+                <span class="px-1.5 py-0.5 rounded bg-cad-ribbon text-amber-300" title="Absolute / Incremental Mode">G90/G91</span>
+                <span class="px-1.5 py-0.5 rounded bg-cad-ribbon text-orange-300" title="Spindle CW / Stop">M03/M05</span>
+                <span class="px-1.5 py-0.5 rounded bg-cad-ribbon text-sky-300" title="Coolant On / Off">M08/M09</span>
+                <span class="px-1.5 py-0.5 rounded bg-cad-ribbon text-rose-400" title="Program End">M30</span>
+                <span class="text-gray-400 border-l border-cad-border pl-2">Params: <strong class="text-white">X Y Z I J R F S</strong></span>
+            </div>
+        </div>
+
+        <!-- Preset Sample Loader -->
+        <div class="flex items-center gap-2">
+            <label for="preset-select" class="text-xs text-gray-400 hidden sm:inline">Sample Part:</label>
+            <select id="preset-select" class="bg-cad-ribbon border border-cad-border text-xs text-white rounded px-2.5 py-1.5 focus:outline-none focus:border-cad-accent">
+                <option value="rounded_square">1. Rounded Square Pocket</option>
+                <option value="star_pattern">2. 5-Point CNC Star</option>
+                <option value="stepped_plate">3. Slotted Bracket & Holes</option>
+                <option value="incremental_demo">4. Incremental Step (G91)</option>
+                <option value="empty">-- Blank Canvas --</option>
+            </select>
+        </div>
+    </header>
+
+    <!-- 2. AUTOCAD-STYLE RIBBON TOOLBAR -->
+    <section class="bg-cad-ribbon border-b border-cad-border px-2 py-1.5 flex items-stretch gap-2 overflow-x-auto shrink-0">
+        
+        <!-- Ribbon Group 1: Motion Commands -->
+        <div class="flex flex-col justify-between border-r border-cad-border pr-2.5 shrink-0">
+            <div class="flex items-center gap-1.5">
+                <button data-cmd="G00" class="cmd-btn group flex flex-col items-center justify-center px-2.5 py-1.5 rounded bg-cad-panel hover:bg-cad-hover border border-cad-border hover:border-cad-cyan transition" title="G00: Rapid Positioning (Non-cutting fast move)">
+                    <i class="fa-solid fa-bolt text-cad-cyan text-sm mb-0.5"></i>
+                    <span class="font-mono text-xs font-bold text-white">G00</span>
+                    <span class="text-[10px] text-gray-400">Rapid</span>
+                </button>
+                <button data-cmd="G01" class="cmd-btn group flex flex-col items-center justify-center px-2.5 py-1.5 rounded bg-cad-panel hover:bg-cad-hover border border-cad-border hover:border-cad-green transition" title="G01: Linear Interpolation (Straight cutting feed)">
+                    <i class="fa-solid fa-slash text-cad-green text-sm mb-0.5"></i>
+                    <span class="font-mono text-xs font-bold text-white">G01</span>
+                    <span class="text-[10px] text-gray-400">Linear</span>
+                </button>
+                <button data-cmd="G02" class="cmd-btn group flex flex-col items-center justify-center px-2.5 py-1.5 rounded bg-cad-panel hover:bg-cad-hover border border-cad-border hover:border-emerald-400 transition" title="G02: Circular Interpolation Clockwise">
+                    <i class="fa-solid fa-rotate-right text-emerald-400 text-sm mb-0.5"></i>
+                    <span class="font-mono text-xs font-bold text-white">G02</span>
+                    <span class="text-[10px] text-gray-400">CW Arc</span>
+                </button>
+                <button data-cmd="G03" class="cmd-btn group flex flex-col items-center justify-center px-2.5 py-1.5 rounded bg-cad-panel hover:bg-cad-hover border border-cad-border hover:border-teal-300 transition" title="G03: Circular Interpolation Counter-Clockwise">
+                    <i class="fa-solid fa-rotate-left text-teal-300 text-sm mb-0.5"></i>
+                    <span class="font-mono text-xs font-bold text-white">G03</span>
+                    <span class="text-[10px] text-gray-400">CCW Arc</span>
+                </button>
+            </div>
+            <div class="text-[10px] text-center text-gray-400 uppercase tracking-wider mt-1 font-semibold">Motion</div>
+        </div>
+
+        <!-- Ribbon Group 2: Coordinate & Units Setup -->
+        <div class="flex flex-col justify-between border-r border-cad-border pr-2.5 shrink-0">
+            <div class="grid grid-cols-3 gap-1">
+                <button data-cmd="G90" class="cmd-btn px-2 py-1 rounded bg-cad-panel hover:bg-cad-hover border border-cad-border text-left flex items-center gap-1.5" title="G90: Absolute Coordinate Positioning">
+                    <span class="font-mono text-xs font-bold text-amber-300">G90</span>
+                    <span class="text-[10px] text-gray-300">Abs</span>
+                </button>
+                <button data-cmd="G20" class="cmd-btn px-2 py-1 rounded bg-cad-panel hover:bg-cad-hover border border-cad-border text-left flex items-center gap-1.5" title="G20: Inch Units">
+                    <span class="font-mono text-xs font-bold text-purple-300">G20</span>
+                    <span class="text-[10px] text-gray-300">Inch</span>
+                </button>
+                <button data-cmd="G28" class="cmd-btn px-2 py-1 rounded bg-cad-panel hover:bg-cad-hover border border-cad-border text-left flex items-center gap-1.5" title="G28: Return to Machine Home (0,0)">
+                    <span class="font-mono text-xs font-bold text-blue-300">G28</span>
+                    <span class="text-[10px] text-gray-300">Home</span>
+                </button>
+                <button data-cmd="G91" class="cmd-btn px-2 py-1 rounded bg-cad-panel hover:bg-cad-hover border border-cad-border text-left flex items-center gap-1.5" title="G91: Incremental Coordinate Positioning">
+                    <span class="font-mono text-xs font-bold text-amber-300">G91</span>
+                    <span class="text-[10px] text-gray-300">Inc</span>
+                </button>
+                <button data-cmd="G21" class="cmd-btn px-2 py-1 rounded bg-cad-panel hover:bg-cad-hover border border-cad-border text-left flex items-center gap-1.5" title="G21: Millimeter Units">
+                    <span class="font-mono text-xs font-bold text-purple-300">G21</span>
+                    <span class="text-[10px] text-gray-300">MM</span>
+                </button>
+                <button id="btn-add-comment" class="px-2 py-1 rounded bg-cad-panel hover:bg-cad-hover border border-cad-border text-left flex items-center gap-1.5" title="Insert Comment Line">
+                    <span class="font-mono text-xs font-bold text-gray-400">( )</span>
+                    <span class="text-[10px] text-gray-300">Note</span>
+                </button>
+            </div>
+            <div class="text-[10px] text-center text-gray-400 uppercase tracking-wider mt-1 font-semibold">Coordinates & Units</div>
+        </div>
+
+        <!-- Ribbon Group 3: Machine & Spindle (M-Codes) -->
+        <div class="flex flex-col justify-between border-r border-cad-border pr-2.5 shrink-0">
+            <div class="grid grid-cols-3 gap-1">
+                <button data-cmd="M03" class="cmd-btn px-2 py-1 rounded bg-cad-panel hover:bg-cad-hover border border-cad-border text-left flex items-center gap-1.5" title="M03: Spindle On Clockwise">
+                    <span class="font-mono text-xs font-bold text-orange-400">M03</span>
+                    <span class="text-[10px] text-gray-300">Spdl CW</span>
+                </button>
+                <button data-cmd="M08" class="cmd-btn px-2 py-1 rounded bg-cad-panel hover:bg-cad-hover border border-cad-border text-left flex items-center gap-1.5" title="M08: Flood Coolant On">
+                    <span class="font-mono text-xs font-bold text-sky-400">M08</span>
+                    <span class="text-[10px] text-gray-300">Cool On</span>
+                </button>
+                <button data-cmd="M30" class="cmd-btn px-2 py-1 rounded bg-cad-panel hover:bg-cad-hover border border-cad-border text-left flex items-center gap-1.5" title="M30: End of Program & Rewind">
+                    <span class="font-mono text-xs font-bold text-rose-400">M30</span>
+                    <span class="text-[10px] text-gray-300">End</span>
+                </button>
+                <button data-cmd="M05" class="cmd-btn px-2 py-1 rounded bg-cad-panel hover:bg-cad-hover border border-cad-border text-left flex items-center gap-1.5" title="M05: Spindle Stop">
+                    <span class="font-mono text-xs font-bold text-orange-400">M05</span>
+                    <span class="text-[10px] text-gray-300">Spdl Off</span>
+                </button>
+                <button data-cmd="M09" class="cmd-btn px-2 py-1 rounded bg-cad-panel hover:bg-cad-hover border border-cad-border text-left flex items-center gap-1.5" title="M09: Coolant Off">
+                    <span class="font-mono text-xs font-bold text-sky-400">M09</span>
+                    <span class="text-[10px] text-gray-300">Cool Off</span>
+                </button>
+            </div>
+            <div class="text-[10px] text-center text-gray-400 uppercase tracking-wider mt-1 font-semibold">Spindle & Machine</div>
+        </div>
+
+        <!-- Ribbon Group 4: View & Viewport Controls -->
+        <div class="flex flex-col justify-between shrink-0">
+            <div class="flex items-center gap-1.5">
+                <button id="btn-zoom-fit" class="flex flex-col items-center justify-center px-2.5 py-1.5 rounded bg-cad-panel hover:bg-cad-hover border border-cad-border hover:border-cad-accent transition" title="Zoom Extents (Fit Toolpath to Screen)">
+                    <i class="fa-solid fa-expand text-cad-accent text-sm mb-0.5"></i>
+                    <span class="text-[11px] font-medium text-white">Zoom Fit</span>
+                    <span class="text-[10px] text-gray-400">Extents</span>
+                </button>
+                <button id="btn-reset-origin" class="flex flex-col items-center justify-center px-2.5 py-1.5 rounded bg-cad-panel hover:bg-cad-hover border border-cad-border hover:border-cad-accent transition" title="Center View on Origin (0,0)">
+                    <i class="fa-solid fa-crosshairs text-gray-300 text-sm mb-0.5"></i>
+                    <span class="text-[11px] font-medium text-white">Origin</span>
+                    <span class="text-[10px] text-gray-400">(0, 0)</span>
+                </button>
+                <button id="btn-toggle-rapids" class="flex flex-col items-center justify-center px-2.5 py-1.5 rounded bg-cad-panel hover:bg-cad-hover border border-cad-accent text-cad-cyan transition" title="Toggle G00 Rapid Move Lines">
+                    <i class="fa-solid fa-eye text-sm mb-0.5"></i>
+                    <span class="text-[11px] font-medium text-white">Rapids</span>
+                    <span id="lbl-rapids-state" class="text-[10px] text-cad-cyan">Shown</span>
+                </button>
+                <button id="btn-toggle-view" class="flex flex-col items-center justify-center px-2.5 py-1.5 rounded bg-cad-panel hover:bg-cad-hover border border-cad-accent text-cad-cyan transition" title="Toggle 2D Top View / 3D Isometric View (Shortcut: V)">
+                    <i id="icon-view-mode" class="fa-solid fa-cube text-sm mb-0.5"></i>
+                    <span id="lbl-view-mode" class="text-[11px] font-medium text-white">Top (2D)</span>
+                    <span class="text-[10px] text-cad-cyan">Switch [V]</span>
+                </button>
+            </div>
+            <div class="text-[10px] text-center text-gray-400 uppercase tracking-wider mt-1 font-semibold">Viewport</div>
+        </div>
+    </section>
+
+    <!-- 3. INTERACTIVE PARAMETER BUILDER DIALOG BAR (Contextual Drawer) -->
+    <div id="param-builder-drawer" class="hidden bg-cad-panel border-b-2 border-cad-accent px-3 py-2.5 shadow-lg shrink-0 transition-all">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <!-- Command Header & Description -->
+            <div class="flex items-center gap-2.5">
+                <span id="builder-code-badge" class="font-mono text-sm font-bold px-2.5 py-1 rounded bg-cad-accent text-gray-900">G01</span>
+                <div>
+                    <div id="builder-title" class="text-xs font-bold text-white">Linear Interpolation</div>
+                    <div id="builder-desc" class="text-[11px] text-gray-400">Moves the tool in a straight line at feed rate F.</div>
+                </div>
+            </div>
+
+            <!-- Dynamic Parameter Inputs Container -->
+            <form id="builder-form" class="flex flex-wrap items-center gap-2">
+                <div id="builder-inputs" class="flex flex-wrap items-center gap-2">
+                    <!-- Inputs dynamically injected here -->
+                </div>
+                <div class="flex items-center gap-1.5 ml-2">
+                    <button type="submit" class="px-3 py-1.5 rounded bg-cad-accent hover:bg-sky-400 text-gray-950 font-semibold text-xs flex items-center gap-1.5 shadow transition">
+                        <i class="fa-solid fa-plus"></i> Insert Command
+                    </button>
+                    <button type="button" id="btn-close-builder" class="px-2.5 py-1.5 rounded bg-cad-ribbon hover:bg-cad-hover text-gray-300 border border-cad-border text-xs">
+                        Cancel
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 4. MAIN WORKSPACE: LEFT G-CODE EDITOR + RIGHT CAD VIEWPORT -->
+    <main class="flex-1 flex flex-col md:flex-row overflow-hidden">
+        
+        <!-- LEFT PANEL: G-Code Program Editor & Simulation Playback -->
+        <aside class="w-full md:w-80 lg:w-96 bg-cad-panel border-b md:border-b-0 md:border-r border-cad-border flex flex-col h-56 md:h-full shrink-0">
+            
+            <!-- Playback & Simulation Controls Bar -->
+            <div class="bg-cad-ribbon px-2.5 py-1.5 border-b border-cad-border flex items-center justify-between gap-1">
+                <div class="flex items-center gap-1">
+                    <button id="btn-play-pause" class="px-2.5 py-1 rounded bg-cad-green/20 hover:bg-cad-green/30 text-cad-green border border-cad-green/50 text-xs font-semibold flex items-center gap-1.5 transition" title="Run / Pause Toolpath Animation">
+                        <i id="icon-play-pause" class="fa-solid fa-play"></i>
+                        <span id="text-play-pause">Run</span>
+                    </button>
+                    <button id="btn-step-back" class="p-1.5 rounded bg-cad-panel hover:bg-cad-hover border border-cad-border text-gray-300 text-xs" title="Step Backward One Block">
+                        <i class="fa-solid fa-backward-step"></i>
+                    </button>
+                    <button id="btn-step-fwd" class="p-1.5 rounded bg-cad-panel hover:bg-cad-hover border border-cad-border text-gray-300 text-xs" title="Step Forward One Block">
+                        <i class="fa-solid fa-forward-step"></i>
+                    </button>
+                    <button id="btn-stop-reset" class="p-1.5 rounded bg-cad-panel hover:bg-cad-hover border border-cad-border text-rose-400 text-xs" title="Reset Simulation to Start">
+                        <i class="fa-solid fa-stop"></i>
+                    </button>
+                </div>
+
+                <!-- Feed Speed Multiplier -->
+                <div class="flex items-center gap-1.5">
+                    <span class="text-[10px] text-gray-400">Speed:</span>
+                    <input id="sim-speed" type="range" min="1" max="10" value="4" class="w-16 accent-cad-accent cursor-pointer" title="Simulation Speed">
+                </div>
+
+                <!-- Clear Editor Button -->
+                <button id="btn-clear-code" class="px-2 py-1 rounded bg-cad-panel hover:bg-rose-950/60 border border-cad-border hover:border-rose-500/50 text-gray-300 hover:text-rose-300 text-xs transition" title="Clear Program">
+                    Clear
+                </button>
+            </div>
+
+            <!-- Editor Subheader -->
+            <div class="px-3 py-1 bg-cad-bg border-b border-cad-border flex items-center justify-between text-[11px] text-gray-400">
+                <span class="font-semibold text-gray-300"><i class="fa-solid fa-file-code text-cad-accent mr-1"></i> NC PROGRAM EDITOR</span>
+                <span id="line-count-badge" class="font-mono">0 lines</span>
+            </div>
+
+            <!-- Line-Numbered Syntax-Highlighted Editor -->
+            <div class="flex-1 flex overflow-hidden relative bg-cad-canvas">
+                <!-- Line Numbers Gutter -->
+                <div id="line-numbers" class="w-10 bg-cad-panel border-r border-cad-border text-right pr-2 py-2 font-mono text-[12px] leading-[22px] text-gray-500 select-none overflow-hidden">
+                    1
+                </div>
+
+                <!-- Code Overlay & Textarea -->
+                <div class="editor-container flex-1 relative overflow-hidden">
+                    <!-- Active Line Highlight Bar -->
+                    <div id="active-line-marker" class="hidden absolute left-0 right-0 h-[22px] bg-cad-accent/20 border-l-2 border-cad-cyan pointer-events-none transition-all duration-75"></div>
+                    
+                    <!-- Syntax Highlighted Layer -->
+                    <pre id="gcode-highlight" aria-hidden="true" class="absolute inset-0 p-2 m-0 font-mono text-[13px] leading-[22px]"></pre>
+                    
+                    <!-- Actual Editable Textarea -->
+                    <textarea id="gcode-textarea" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" class="absolute inset-0 w-full h-full p-2 m-0 font-mono text-[13px] leading-[22px]"></textarea>
+                </div>
+            </div>
+
+            <!-- Parser Warnings / Diagnostics Box -->
+            <div id="parser-diagnostics" class="hidden bg-rose-950/80 border-t border-rose-500/50 px-3 py-1.5 text-xs text-rose-200 flex items-center gap-2">
+                <i class="fa-solid fa-triangle-exclamation text-rose-400"></i>
+                <span id="parser-diag-text" class="truncate">Syntax warning</span>
+            </div>
+        </aside>
+
+        <!-- RIGHT PANEL: Central AutoCAD Viewport Canvas -->
+        <section class="flex-1 relative bg-cad-canvas overflow-hidden flex flex-col">
+            
+            <!-- Top-Left Floating DRO (Digital Readout) & Modal State HUD -->
+            <div class="absolute top-3 left-3 z-10 pointer-events-none flex flex-col gap-2">
+                <!-- DRO Coordinates Box -->
+                <div class="bg-cad-panel/90 backdrop-blur-sm border border-cad-border rounded-md p-2.5 shadow-xl min-w-[190px]">
+                    <div class="text-[10px] font-bold uppercase tracking-wider text-gray-400 mb-1 flex items-center justify-between">
+                        <span>Tool Position (DRO)</span>
+                        <span id="hud-units" class="text-cad-accent font-mono">MM (G21)</span>
+                    </div>
+                    <div class="grid grid-cols-1 gap-1 font-mono text-sm">
+                        <div class="flex justify-between items-center">
+                            <span class="text-rose-400 font-bold">X</span>
+                            <span id="dro-x" class="text-white font-semibold">0.000</span>
+                        </div>
+                        <div class="flex justify-between items-center">
+                            <span class="text-emerald-400 font-bold">Y</span>
+                            <span id="dro-y" class="text-white font-semibold">0.000</span>
+                        </div>
+                        <div class="flex justify-between items-center border-t border-cad-border/70 pt-1">
+                            <span class="text-sky-400 font-bold">Z</span>
+                            <span id="dro-z" class="text-white font-semibold">5.000</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Active Modal States Pill Box -->
+                <div class="bg-cad-panel/90 backdrop-blur-sm border border-cad-border rounded-md px-2.5 py-1.5 shadow-xl text-[11px] font-mono flex flex-wrap gap-1.5 max-w-[230px]">
+                    <span id="modal-motion" class="px-1.5 py-0.5 rounded bg-cad-cyan/20 text-cad-cyan font-bold">G00</span>
+                    <span id="modal-dist" class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-bold">G90</span>
+                    <span id="modal-feed" class="px-1.5 py-0.5 rounded bg-cad-ribbon text-gray-300">F: 0</span>
+                    <span id="modal-spindle" class="px-1.5 py-0.5 rounded bg-cad-ribbon text-gray-400">SPDL: OFF</span>
+                    <span id="modal-coolant" class="px-1.5 py-0.5 rounded bg-cad-ribbon text-gray-400">COOL: OFF</span>
+                </div>
+            </div>
+
+            <!-- Top-Right Legend Overlay -->
+            <div class="hidden sm:flex absolute top-3 right-3 z-10 flex-col items-end gap-2">
+                <!-- Prominent Canvas View Switcher Pill -->
+                <button id="btn-canvas-view-pill" class="pointer-events-auto bg-cad-panel/95 hover:bg-cad-hover backdrop-blur-sm border border-cad-accent text-white rounded-md px-3 py-1.5 text-xs font-semibold shadow-xl flex items-center gap-2 transition" title="Switch between 2D Top (XY) and 3D Isometric (XYZ) View">
+                    <i id="pill-view-icon" class="fa-solid fa-layer-group text-cad-cyan"></i>
+                    <span>View: <strong id="pill-view-text" class="text-cad-cyan">Top (2D)</strong></span>
+                    <span class="text-[10px] font-mono bg-cad-ribbon text-gray-400 px-1.5 py-0.5 rounded border border-cad-border">V</span>
+                </button>
+
+                <div class="pointer-events-none bg-cad-panel/85 backdrop-blur-sm border border-cad-border rounded-md px-3 py-2 text-[11px] flex flex-col gap-1.5 shadow-lg">
+                    <div class="font-semibold text-gray-300 border-b border-cad-border pb-1">Toolpath Legend</div>
+                    <div class="flex items-center gap-2">
+                        <span class="w-5 border-t-2 border-dashed border-cad-cyan inline-block"></span>
+                        <span class="text-gray-300">G00 Rapid Move</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span class="w-5 border-t-2 border-cad-green inline-block"></span>
+                        <span class="text-gray-300">G01 Linear Cut</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span class="w-5 border-t-2 border-emerald-400 inline-block"></span>
+                        <span class="text-gray-300">G02 / G03 Arc Cut</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span class="w-2.5 h-2.5 rounded-full bg-cad-yellow inline-block"></span>
+                        <span class="text-gray-300">Active Cutter Tool</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Canvas Navigation Hint (Bottom Right of Viewport) -->
+            <div id="viewport-nav-hint" class="absolute bottom-2 right-3 z-10 pointer-events-none text-[11px] text-gray-500 bg-cad-canvas/80 px-2 py-0.5 rounded">
+                Scroll: Zoom • Drag: Pan • [V]: Toggle Iso/Top • Click Point: Inspect
+            </div>
+
+            <!-- Interactive HTML5 CAD Canvas -->
+            <canvas id="cad-canvas" class="w-full h-full block cad-crosshair"></canvas>
+        </section>
+    </main>
+
+    <!-- 5. AUTOCAD-STYLE BOTTOM COMMAND LINE PROMPT -->
+    <section class="bg-cad-panel border-t border-cad-border flex flex-col shrink-0">
+        <!-- Command History Log (2 lines visible) -->
+        <div id="cmd-history-log" class="bg-cad-bg px-3 py-1 font-mono text-xs text-gray-400 h-11 overflow-y-auto border-b border-cad-border/70 flex flex-col justify-end">
+            <div class="text-gray-500">AutoCAD-style CNC Command Line ready. Type a G-code (e.g., <span class="text-cad-cyan">G01 X50 Y30 F200</span>) and press Enter, or click any Ribbon button above.</div>
+        </div>
+
+        <!-- Active Command Input Line -->
+        <div class="flex items-center px-3 py-1.5 bg-cad-panel gap-2">
+            <span class="font-mono text-xs font-bold text-cad-cyan flex items-center gap-1.5 shrink-0">
+                <i class="fa-solid fa-terminal"></i> Command:
+            </span>
+            <input id="cmd-line-input" type="text" placeholder="Type G-code instruction here (e.g., G00 X20 Y20, G01 X80 Y20 F300, G02 X100 Y40 R20)..." class="flex-1 bg-cad-canvas border border-cad-border focus:border-cad-cyan rounded px-2.5 py-1 font-mono text-xs text-white focus:outline-none placeholder-gray-600" autocomplete="off">
+            <button id="btn-exec-cmd" class="px-3 py-1 rounded bg-cad-ribbon hover:bg-cad-hover border border-cad-border text-xs font-medium text-cad-cyan transition shrink-0">
+                Execute ↵
+            </button>
+        </div>
+    </section>
+
+    <!-- 6. AUTOCAD STATUS BAR -->
+    <footer class="bg-cad-ribbon border-t border-cad-border px-3 py-1 text-[11px] font-mono text-gray-400 flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <div class="flex items-center gap-4">
+            <div class="flex items-center gap-1.5 text-gray-200">
+                <span class="text-gray-500">CURSOR:</span>
+                <span id="status-cursor-coords" class="text-cad-cyan font-semibold">X: 0.00, Y: 0.00</span>
+            </div>
+            <div class="hidden sm:flex items-center gap-1.5">
+                <span class="text-gray-500">GRID:</span>
+                <span id="status-grid-step" class="text-gray-300">10 mm</span>
+            </div>
+            <div class="hidden md:flex items-center gap-1.5">
+                <span class="text-gray-500">SEGMENTS:</span>
+                <span id="status-segment-count" class="text-gray-300">0</span>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-3">
+            <button id="btn-toggle-snap" class="px-2 py-0.5 rounded bg-cad-panel border border-cad-border text-gray-300 hover:text-white flex items-center gap-1 transition" title="Toggle Grid Snap when clicking canvas">
+                <i class="fa-solid fa-magnet text-cad-accent"></i>
+                <span>SNAP: <strong id="snap-status-text" class="text-cad-green">ON</strong></span>
+            </button>
+            <button id="btn-toggle-grid" class="px-2 py-0.5 rounded bg-cad-panel border border-cad-accent text-cad-cyan flex items-center gap-1 transition" title="Toggle Background Grid">
+                <i class="fa-solid fa-border-all"></i>
+                <span>GRID</span>
+            </button>
+        </div>
+    </footer>
+
+    <!-- APPLICATION LOGIC -->
+    <script>
+        /**
+         * CNC G-Code Studio — AutoCAD-Style Interactive Simulator
+         * Architecture:
+         * 1. G-Code Command Metadata & Preset Library
+         * 2. G-Code Lexer & Toolpath Geometry Compiler (supports G00, G01, G02, G03 with I/J & R, G20/21, G28, G90/91, M-codes)
+         * 3. Interactive HTML5 Canvas CAD Viewport (Pan, Zoom, Dynamic Grid, Crosshair, Animated Toolhead)
+         * 4. Dual Input Handlers (Visual Parameter Builder Drawer + Bottom Command Line Prompt)
+         * 5. Syntax-Highlighted Editor & Playback Engine
+         */
+
+        // =========================================================================
+        // 1. COMMAND DEFINITIONS & SAMPLE PROGRAMS
+        // =========================================================================
+        const COMMAND_SPECS = {
+            G00: {
+                title: 'Rapid Positioning (G00)',
+                desc: 'Moves tool rapidly at maximum speed (non-cutting) to target coordinates.',
+                color: 'bg-cad-cyan text-gray-950',
+                params: [
+                    { key: 'X', label: 'X Target', placeholder: 'e.g. 50', hint: 'X coordinate' },
+                    { key: 'Y', label: 'Y Target', placeholder: 'e.g. 50', hint: 'Y coordinate' },
+                    { key: 'Z', label: 'Z Target', placeholder: 'e.g. 5', hint: 'Safe Z height' }
+                ]
+            },
+            G01: {
+                title: 'Linear Interpolation (G01)',
+                desc: 'Cuts along a straight line at controlled feed rate (F).',
+                color: 'bg-cad-green text-gray-950',
+                params: [
+                    { key: 'X', label: 'X Target', placeholder: 'e.g. 100', hint: 'End X' },
+                    { key: 'Y', label: 'Y Target', placeholder: 'e.g. 50', hint: 'End Y' },
+                    { key: 'Z', label: 'Z Depth', placeholder: 'e.g. -2', hint: 'Cut depth' },
+                    { key: 'F', label: 'Feed (F)', placeholder: 'e.g. 250', hint: 'Feed rate' }
+                ]
+            },
+            G02: {
+                title: 'Clockwise Circular Arc (G02)',
+                desc: 'Cuts a clockwise arc to (X,Y) using center offset (I,J) OR radius (R).',
+                color: 'bg-emerald-400 text-gray-950',
+                params: [
+                    { key: 'X', label: 'End X', placeholder: 'e.g. 80', hint: 'Arc end X' },
+                    { key: 'Y', label: 'End Y', placeholder: 'e.g. 60', hint: 'Arc end Y' },
+                    { key: 'I', label: 'Center I', placeholder: 'X offset', hint: 'Center X - Start X' },
+                    { key: 'J', label: 'Center J', placeholder: 'Y offset', hint: 'Center Y - Start Y' },
+                    { key: 'R', label: 'Radius R', placeholder: 'or Radius', hint: 'Arc radius (alt to I/J)' },
+                    { key: 'F', label: 'Feed (F)', placeholder: 'e.g. 200', hint: 'Feed rate' }
+                ]
+            },
+            G03: {
+                title: 'Counter-Clockwise Arc (G03)',
+                desc: 'Cuts a counter-clockwise arc to (X,Y) using center offset (I,J) OR radius (R).',
+                color: 'bg-teal-300 text-gray-950',
+                params: [
+                    { key: 'X', label: 'End X', placeholder: 'e.g. 60', hint: 'Arc end X' },
+                    { key: 'Y', label: 'End Y', placeholder: 'e.g. 80', hint: 'Arc end Y' },
+                    { key: 'I', label: 'Center I', placeholder: 'X offset', hint: 'Center X - Start X' },
+                    { key: 'J', label: 'Center J', placeholder: 'Y offset', hint: 'Center Y - Start Y' },
+                    { key: 'R', label: 'Radius R', placeholder: 'or Radius', hint: 'Arc radius (alt to I/J)' },
+                    { key: 'F', label: 'Feed (F)', placeholder: 'e.g. 200', hint: 'Feed rate' }
+                ]
+            },
+            G20: { title: 'Inch Units Mode (G20)', desc: 'Sets machine units to Inches.', color: 'bg-purple-300 text-gray-950', params: [] },
+            G21: { title: 'Millimeter Units Mode (G21)', desc: 'Sets machine units to Millimeters.', color: 'bg-purple-300 text-gray-950', params: [] },
+            G28: {
+                title: 'Return to Machine Home (G28)',
+                desc: 'Rapidly returns axes to machine zero reference point (0,0).',
+                color: 'bg-blue-300 text-gray-950',
+                params: [
+                    { key: 'X', label: 'Via X', placeholder: '0', hint: 'Intermediate X (optional)' },
+                    { key: 'Y', label: 'Via Y', placeholder: '0', hint: 'Intermediate Y (optional)' }
+                ]
+            },
+            G90: { title: 'Absolute Positioning (G90)', desc: 'Coordinates are measured from the part origin (0,0).', color: 'bg-amber-300 text-gray-950', params: [] },
+            G91: { title: 'Incremental Positioning (G91)', desc: 'Coordinates are relative distances from current tool position.', color: 'bg-amber-300 text-gray-950', params: [] },
+            M03: {
+                title: 'Spindle On Clockwise (M03)',
+                desc: 'Starts spindle rotation clockwise at speed S (RPM).',
+                color: 'bg-orange-400 text-gray-950',
+                params: [{ key: 'S', label: 'RPM (S)', placeholder: 'e.g. 1200', hint: 'Spindle speed' }]
+            },
+            M05: { title: 'Spindle Stop (M05)', desc: 'Stops spindle rotation.', color: 'bg-orange-400 text-gray-950', params: [] },
+            M08: { title: 'Coolant On (M08)', desc: 'Turns on flood coolant.', color: 'bg-sky-400 text-gray-950', params: [] },
+            M09: { title: 'Coolant Off (M09)', desc: 'Turns off flood coolant.', color: 'bg-sky-400 text-gray-950', params: [] },
+            M30: { title: 'Program End & Rewind (M30)', desc: 'Ends CNC program, stops spindle/coolant, resets to start.', color: 'bg-rose-400 text-gray-950', params: [] }
+        };
+
+        const PRESET_PROGRAMS = {
+            rounded_square: `(SAMPLE 1: MULTI-PASS ROUNDED POCKET)
+G21 (Millimeter Units)
+G90 (Absolute Positioning)
+G00 Z10.0 (Safe Rapid Clearance)
+M03 S1500 (Spindle On CW 1500 RPM)
+M08 (Coolant On)
+
+(PASS 1: Depth Z = -4.0 mm)
+G00 X25 Y10
+G01 Z-4.0 F150 (Plunge Cut Pass 1)
+G01 X85 Y10 F350
+G03 X100 Y25 I0 J15
+G01 X100 Y75
+G03 X85 Y90 I-15 J0
+G01 X25 Y90
+G03 X10 Y75 I0 J-15
+G01 X10 Y25
+G03 X25 Y10 I15 J0
+
+(PASS 2: Deeper Cut Z = -8.0 mm)
+G01 Z-8.0 F150 (Plunge Cut Pass 2)
+G01 X85 Y10 F350
+G03 X100 Y25 I0 J15
+G01 X100 Y75
+G03 X85 Y90 I-15 J0
+G01 X25 Y90
+G03 X10 Y75 I0 J-15
+G01 X10 Y25
+G03 X25 Y10 I15 J0
+
+(Retract & Finish)
+G00 Z12.0
+M05
+M09
+G28
+M30`,
+
+            star_pattern: `(SAMPLE 2: 5-POINT CNC STAR)
+G21 G90
+G00 Z8
+M03 S2000
+G00 X50 Y95
+G01 Z-4.0 F200
+G01 X61.8 Y61.2 F450
+G01 X97.6 Y61.2
+G01 X68.5 Y40.2
+G01 X79.4 Y6.2
+G01 X50.0 Y27.2
+G01 X20.6 Y6.2
+G01 X31.5 Y40.2
+G01 X2.4 Y61.2
+G01 X38.2 Y61.2
+G01 X50.0 Y95.0
+G00 Z10
+M05
+G00 X0 Y0
+M30`,
+
+            stepped_plate: `(SAMPLE 3: 3D STEPPED BRACKET & SLOT)
+G21 G90
+M03 S1800
+M08
+G00 Z10
+(Outer Perimeter at Z = -3.0)
+G00 X0 Y0
+G01 Z-3.0 F180
+G01 X120 Y0 F400
+G01 X120 Y50
+G02 X90 Y80 R30 (Clockwise Corner Radius)
+G01 X0 Y80
+G01 X0 Y0
+G00 Z8
+
+(Deep Center Oval Slot at Z = -8.0)
+G00 X35 Y30
+G01 Z-8.0 F150
+G01 X85 Y30 F300
+G03 X85 Y50 I0 J10
+G01 X35 Y50
+G03 X35 Y30 I0 J-10
+G00 Z10
+
+M05
+M09
+G28
+M30`,
+
+            incremental_demo: `(SAMPLE 4: INCREMENTAL STAIRCASE G91)
+G21 G90
+G00 X10 Y10 Z8
+M03 S1200
+G91 (Switch to Incremental Mode)
+G01 Z-10.0 F150
+G01 X30 Y0 F300
+G01 X0 Y20 Z-3.0
+G01 X30 Y0 Z-3.0
+G01 X0 Y20 Z-3.0
+G01 X30 Y0 Z-3.0
+G01 X0 Y20
+G90 (Back to Absolute Mode)
+G00 Z10
+G00 X0 Y0
+M05
+M30`,
+
+            empty: `(NEW CNC PROGRAM)
+G21 G90
+G00 X0 Y0 Z5
+`
+        };
+
+        // =========================================================================
+        // 2. STATE MANAGEMENT
+        // =========================================================================
+        const state = {
+            segments: [],           // Compiled toolpath segments
+            warnings: [],           // Parser diagnostics
+            activeBuilderCmd: null, // Currently open parameter dialog code
+            cmdHistory: [],         // Terminal history
+            cmdHistoryIdx: -1,
+
+            // Viewport camera state
+            view: {
+                mode: 'TOP',        // 'TOP' (2D XY) or 'ISO' (3D Isometric XYZ)
+                offsetX: 120,       // Screen px offset of world (0,0,0)
+                offsetY: 420,       // Screen px offset of world (0,0,0)
+                scale: 3.5,         // Pixels per world unit (mm/inch)
+                isDragging: false,
+                dragStartX: 0,
+                dragStartY: 0,
+                showGrid: true,
+                showRapids: true,
+                snapToGrid: true
+            },
+
+            // Cursor tracking
+            cursor: {
+                screenX: 0,
+                screenY: 0,
+                worldX: 0,
+                worldY: 0,
+                inside: false
+            },
+
+            // Simulation Playback State
+            sim: {
+                isPlaying: false,
+                currentSegIdx: 0,   // Index into state.segments
+                segProgress: 0,     // 0.0 to 1.0 along current segment
+                lastFrameTime: 0,
+                toolX: 0,
+                toolY: 0,
+                toolZ: 5,
+                modal: {
+                    motion: 'G00',
+                    dist: 'G90',
+                    units: 'G21',
+                    feed: 0,
+                    spindle: 'OFF',
+                    spindleRpm: 0,
+                    coolant: 'OFF'
+                }
+            }
+        };
+
+        // =========================================================================
+        // 3. DOM ELEMENT REFERENCES & G-CODE COMPILER
+        // =========================================================================
+        const canvas = document.getElementById('cad-canvas');
+        const ctx = canvas.getContext('2d');
+        const textarea = document.getElementById('gcode-textarea');
+        const highlightPre = document.getElementById('gcode-highlight');
+        const lineNumbersDiv = document.getElementById('line-numbers');
+        const activeLineMarker = document.getElementById('active-line-marker');
+
+        /**
+         * Compiles raw G-code text into geometric toolpath segments (G00, G01, G02, G03)
+         * and tracks modal machine states across every block.
+         */
+        function compileGCode(rawText) {
+            const lines = rawText.split('\n');
+            const segments = [];
+            const warnings = [];
+
+            let curX = 0;
+            let curY = 0;
+            let curZ = 5;
+
+            const modal = {
+                motion: 'G00',
+                dist: 'G90',
+                units: 'G21',
+                feed: 0,
+                spindle: 'OFF',
+                spindleRpm: 0,
+                coolant: 'OFF'
+            };
+
+            lines.forEach((rawLine, lineIdx) => {
+                // Strip parenthetical comments (...) and semicolon comments ;...
+                let clean = rawLine.replace(/\([^)]*\)/g, ' ').split(';')[0].trim().toUpperCase();
+                if (!clean) return;
+
+                // Tokenize letter-number words (e.g., G01, X50.5, I-15)
+                const tokenRegex = /([A-Z])([+-]?\d+(?:\.\d+)?|\.\d+)/g;
+                const words = {};
+                const gCodes = [];
+                const mCodes = [];
+
+                let match;
+                while ((match = tokenRegex.exec(clean)) !== null) {
+                    const letter = match[1];
+                    const val = parseFloat(match[2]);
+                    if (letter === 'N') continue; // Ignore line block numbers
+                    if (letter === 'G') gCodes.push(Math.round(val));
+                    else if (letter === 'M') mCodes.push(Math.round(val));
+                    else words[letter] = val;
+                }
+
+                // Process Modal G-Codes
+                gCodes.forEach(g => {
+                    if (g === 0) modal.motion = 'G00';
+                    else if (g === 1) modal.motion = 'G01';
+                    else if (g === 2) modal.motion = 'G02';
+                    else if (g === 3) modal.motion = 'G03';
+                    else if (g === 20) modal.units = 'G20';
+                    else if (g === 21) modal.units = 'G21';
+                    else if (g === 90) modal.dist = 'G90';
+                    else if (g === 91) modal.dist = 'G91';
+                    else if (g === 28) {
+                        // Return to Home (0, 0, safe Z)
+                        const startX = curX, startY = curY, startZ = curZ;
+                        curX = 0; curY = 0; curZ = Math.max(curZ, 5);
+                        segments.push({
+                            type: 'G00',
+                            lineIdx,
+                            x1: startX, y1: startY, z1: startZ,
+                            x2: curX, y2: curY, z2: curZ,
+                            modal: { ...modal }
+                        });
+                    } else {
+                        warnings.push(`Line ${lineIdx + 1}: Unsupported G-code G${g}`);
+                    }
+                });
+
+                // Process M-Codes
+                mCodes.forEach(m => {
+                    if (m === 3) {
+                        modal.spindle = 'CW';
+                        if (words.S !== undefined) modal.spindleRpm = words.S;
+                    } else if (m === 4) {
+                        modal.spindle = 'CCW';
+                        if (words.S !== undefined) modal.spindleRpm = words.S;
+                    } else if (m === 5) {
+                        modal.spindle = 'OFF';
+                        modal.spindleRpm = 0;
+                    } else if (m === 8) {
+                        modal.coolant = 'ON';
+                    } else if (m === 9) {
+                        modal.coolant = 'OFF';
+                    } else if (m === 30 || m === 2) {
+                        modal.spindle = 'OFF';
+                        modal.coolant = 'OFF';
+                    } else {
+                        warnings.push(`Line ${lineIdx + 1}: Unsupported M-code M${m}`);
+                    }
+                });
+
+                if (words.F !== undefined) modal.feed = words.F;
+                if (words.S !== undefined) modal.spindleRpm = words.S;
+
+                const hasMove = words.X !== undefined || words.Y !== undefined || words.Z !== undefined ||
+                                words.I !== undefined || words.J !== undefined || words.R !== undefined;
+
+                if (hasMove && !gCodes.includes(28)) {
+                    const isInc = modal.dist === 'G91';
+                    const targetX = words.X !== undefined ? (isInc ? curX + words.X : words.X) : curX;
+                    const targetY = words.Y !== undefined ? (isInc ? curY + words.Y : words.Y) : curY;
+                    const targetZ = words.Z !== undefined ? (isInc ? curZ + words.Z : words.Z) : curZ;
+
+                    if (modal.motion === 'G00' || modal.motion === 'G01') {
+                        segments.push({
+                            type: modal.motion,
+                            lineIdx,
+                            x1: curX, y1: curY, z1: curZ,
+                            x2: targetX, y2: targetY, z2: targetZ,
+                            modal: { ...modal }
+                        });
+                    } else if (modal.motion === 'G02' || modal.motion === 'G03') {
+                        const cw = modal.motion === 'G02';
+                        let cx, cy, radius;
+
+                        if (words.I !== undefined || words.J !== undefined) {
+                            const offI = words.I || 0;
+                            const offJ = words.J || 0;
+                            cx = curX + offI;
+                            cy = curY + offJ;
+                            radius = Math.hypot(offI, offJ);
+                        } else if (words.R !== undefined) {
+                            const rAbs = Math.abs(words.R);
+                            const dx = targetX - curX;
+                            const dy = targetY - curY;
+                            const chord = Math.hypot(dx, dy);
+
+                            if (chord > 0 && chord <= rAbs * 2 + 1e-6) {
+                                const midX = (curX + targetX) / 2;
+                                const midY = (curY + targetY) / 2;
+                                const h = Math.sqrt(Math.max(0, rAbs * rAbs - (chord / 2) * (chord / 2)));
+                                const nx = -dy / chord;
+                                const ny = dx / chord;
+                                // Choose center side based on CW/CCW and sign of R
+                                const sign = (cw ? -1 : 1) * (words.R < 0 ? -1 : 1);
+                                cx = midX + sign * h * nx;
+                                cy = midY + sign * h * ny;
+                                radius = rAbs;
+                            } else {
+                                warnings.push(`Line ${lineIdx + 1}: Invalid arc radius R${words.R} for chord length`);
+                                cx = (curX + targetX) / 2;
+                                cy = (curY + targetY) / 2;
+                                radius = chord / 2;
+                            }
+                        } else {
+                            warnings.push(`Line ${lineIdx + 1}: ${modal.motion} requires I/J or R parameter`);
+                            cx = curX; cy = curY; radius = 0;
+                        }
+
+                        if (radius > 1e-5) {
+                            const startAngle = Math.atan2(curY - cy, curX - cx);
+                            const endAngle = Math.atan2(targetY - cy, targetX - cx);
+                            let sweep = endAngle - startAngle;
+
+                            if (cw) {
+                                while (sweep >= 0) sweep -= Math.PI * 2;
+                                if (Math.abs(curX - targetX) < 1e-5 && Math.abs(curY - targetY) < 1e-5) {
+                                    sweep = -Math.PI * 2; // Full circle
+                                }
+                            } else {
+                                while (sweep <= 0) sweep += Math.PI * 2;
+                                if (Math.abs(curX - targetX) < 1e-5 && Math.abs(curY - targetY) < 1e-5) {
+                                    sweep = Math.PI * 2; // Full circle
+                                }
+                            }
+
+                            segments.push({
+                                type: modal.motion,
+                                lineIdx,
+                                x1: curX, y1: curY, z1: curZ,
+                                x2: targetX, y2: targetY, z2: targetZ,
+                                cx, cy, radius, startAngle, sweep, cw,
+                                modal: { ...modal }
+                            });
+                        }
+                    }
+
+                    curX = targetX;
+                    curY = targetY;
+                    curZ = targetZ;
+                } else if (mCodes.length > 0 || gCodes.length > 0) {
+                    // Record non-motion state change block so simulation steps through M/G setup lines
+                    segments.push({
+                        type: 'STATE',
+                        lineIdx,
+                        x1: curX, y1: curY, z1: curZ,
+                        x2: curX, y2: curY, z2: curZ,
+                        modal: { ...modal }
+                    });
+                }
+            });
+
+            return { segments, warnings };
+        }
+
+        // =========================================================================
+        // 4. SYNTAX-HIGHLIGHTED EDITOR & DIAGNOSTICS
+        // =========================================================================
+        function escapeHtml(str) {
+            return str
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;');
+        }
+
+        function highlightGCodeText(text) {
+            return text.split('\n').map(line => {
+                // Separate comments so we don't highlight inside them
+                const commentMatch = line.match(/(\(.*?\)|;.*)$/);
+                let codePart = commentMatch ? line.slice(0, commentMatch.index) : line;
+                let commentPart = commentMatch ? commentMatch[0] : '';
+
+                let escapedCode = escapeHtml(codePart)
+                    .replace(/\b(G0*0)\b/gi, '<span class="text-cad-cyan font-semibold">$1</span>')
+                    .replace(/\b(G0*[123])\b/gi, '<span class="text-cad-green font-semibold">$1</span>')
+                    .replace(/\b(G\d+(?:\.\d+)?)\b/gi, '<span class="text-amber-300 font-semibold">$1</span>')
+                    .replace(/\b(M\d+)\b/gi, '<span class="text-orange-400 font-semibold">$1</span>')
+                    .replace(/\b([XYZ])([+-]?\d+(?:\.\d+)?)/gi, '<span class="text-sky-300">$1</span><span class="text-white">$2</span>')
+                    .replace(/\b([IJRFS])([+-]?\d+(?:\.\d+)?)/gi, '<span class="text-purple-300">$1</span><span class="text-gray-200">$2</span>');
+
+                let escapedComment = commentPart ? `<span class="text-gray-500 italic">${escapeHtml(commentPart)}</span>` : '';
+                return escapedCode + escapedComment;
+            }).join('\n');
+        }
+
+        function updateActiveLineIndicator() {
+            if (state.segments.length === 0) {
+                activeLineMarker.classList.add('hidden');
+                return;
+            }
+            const idx = Math.min(state.sim.currentSegIdx, state.segments.length - 1);
+            const seg = state.segments[idx];
+            if (!seg) {
+                activeLineMarker.classList.add('hidden');
+                return;
+            }
+            const lineHeight = 22;
+            const paddingTop = 8;
+            const topPx = paddingTop + seg.lineIdx * lineHeight - textarea.scrollTop;
+            activeLineMarker.style.top = `${topPx}px`;
+            activeLineMarker.classList.remove('hidden');
+        }
+
+        function updateEditorAndCompile(showCompletedPath = true) {
+            const code = textarea.value;
+            const lines = code.split('\n');
+
+            // Update line numbers & syntax layer
+            lineNumbersDiv.innerHTML = lines.map((_, i) => i + 1).join('<br>');
+            highlightPre.innerHTML = highlightGCodeText(code) + '\n';
+            document.getElementById('line-count-badge').textContent = `${lines.length} line${lines.length === 1 ? '' : 's'}`;
+
+            // Compile G-code into toolpath geometry
+            const { segments, warnings } = compileGCode(code);
+            state.segments = segments;
+            state.warnings = warnings;
+
+            const motionCount = segments.filter(s => s.type !== 'STATE').length;
+            document.getElementById('status-segment-count').textContent = motionCount;
+
+            // Update warnings banner
+            const diagBox = document.getElementById('parser-diagnostics');
+            if (warnings.length > 0) {
+                document.getElementById('parser-diag-text').textContent = warnings[0];
+                diagBox.classList.remove('hidden');
+            } else {
+                diagBox.classList.add('hidden');
+            }
+
+            resetSimulationToCompleteOrStart(!showCompletedPath);
+        }
+
+        textarea.addEventListener('input', () => updateEditorAndCompile(true));
+        textarea.addEventListener('scroll', () => {
+            highlightPre.scrollTop = textarea.scrollTop;
+            highlightPre.scrollLeft = textarea.scrollLeft;
+            lineNumbersDiv.scrollTop = textarea.scrollTop;
+            updateActiveLineIndicator();
+        });
+
+        // =========================================================================
+        // 5. CAD VIEWPORT COORDINATE TRANSFORMS & RENDERING (2D TOP & 3D ISOMETRIC)
+        // =========================================================================
+        const ISO_COS = Math.cos(Math.PI / 6); // cos(30°) ≈ 0.866025
+        const ISO_SIN = Math.sin(Math.PI / 6); // sin(30°) = 0.5
+
+        function resizeCanvas() {
+            const rect = canvas.parentElement.getBoundingClientRect();
+            const dpr = window.devicePixelRatio || 1;
+            canvas.width = rect.width * dpr;
+            canvas.height = rect.height * dpr;
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            drawCADViewport();
+        }
+
+        /**
+         * Projects 3D CAD world coordinates (wx, wy, wz) to 2D projected plane units
+         * before applying viewport pan (offsetX/Y) and zoom (scale).
+         */
+        function projectWorldToPlane(wx, wy, wz = 0) {
+            if (state.view.mode === 'ISO') {
+                return {
+                    px: (wx - wy) * ISO_COS,
+                    py: (wx + wy) * ISO_SIN + wz
+                };
+            }
+            return { px: wx, py: wy };
+        }
+
+        function worldToScreen(wx, wy, wz = 0) {
+            const { px, py } = projectWorldToPlane(wx, wy, wz);
+            return {
+                x: state.view.offsetX + px * state.view.scale,
+                y: state.view.offsetY - py * state.view.scale
+            };
+        }
+
+        /**
+         * Inverse projection from screen pixels onto the Z=0 ground plane (used for cursor & XY picking).
+         */
+        function screenToWorld(sx, sy) {
+            const px = (sx - state.view.offsetX) / state.view.scale;
+            const py = (state.view.offsetY - sy) / state.view.scale;
+
+            if (state.view.mode === 'ISO') {
+                // Solve px = (x - y) * cos30, py = (x + y) * sin30  (at z = 0)
+                const diff = px / ISO_COS; // x - y
+                const sum = py / ISO_SIN;  // x + y
+                return {
+                    x: (sum + diff) / 2,
+                    y: (sum - diff) / 2
+                };
+            }
+            return { x: px, y: py };
+        }
+
+        function toggleViewMode() {
+            state.view.mode = state.view.mode === 'TOP' ? 'ISO' : 'TOP';
+            const isIso = state.view.mode === 'ISO';
+
+            // Update Ribbon Button
+            const ribbonLbl = document.getElementById('lbl-view-mode');
+            const ribbonIcon = document.getElementById('icon-view-mode');
+            ribbonLbl.textContent = isIso ? 'Isometric (3D)' : 'Top (2D)';
+            ribbonIcon.className = isIso ? 'fa-solid fa-cubes text-sm mb-0.5 text-cad-yellow' : 'fa-solid fa-cube text-sm mb-0.5 text-cad-cyan';
+
+            // Update Floating Viewport Pill
+            const pillText = document.getElementById('pill-view-text');
+            const pillIcon = document.getElementById('pill-view-icon');
+            pillText.textContent = isIso ? 'Isometric (3D)' : 'Top (2D)';
+            pillText.className = isIso ? 'text-cad-yellow' : 'text-cad-cyan';
+            pillIcon.className = isIso ? 'fa-solid fa-cubes text-cad-yellow' : 'fa-solid fa-layer-group text-cad-cyan';
+
+            // Update Navigation Hint
+            document.getElementById('viewport-nav-hint').textContent = isIso
+                ? 'Isometric 3D View • Scroll: Zoom • Drag: Pan • [V]: Switch to Top View'
+                : 'Top 2D View • Scroll: Zoom • Drag: Pan • [V]: Switch to Iso View • Click: Pick XY';
+
+            zoomExtents();
+            logToTerminal(`Switched viewport to ${isIso ? '3D Isometric (XYZ)' : '2D Top (XY)'} View.`);
+        }
+
+        function zoomExtents() {
+            const rect = canvas.parentElement.getBoundingClientRect();
+            if (state.segments.length === 0) {
+                state.view.scale = 3.5;
+                state.view.offsetX = state.view.mode === 'ISO' ? rect.width * 0.5 : rect.width * 0.25;
+                state.view.offsetY = rect.height * 0.72;
+                drawCADViewport();
+                return;
+            }
+
+            let minPX = Infinity, maxPX = -Infinity, minPY = Infinity, maxPY = -Infinity;
+
+            function includePoint(wx, wy, wz) {
+                const { px, py } = projectWorldToPlane(wx, wy, wz);
+                minPX = Math.min(minPX, px);
+                maxPX = Math.max(maxPX, px);
+                minPY = Math.min(minPY, py);
+                maxPY = Math.max(maxPY, py);
+            }
+
+            includePoint(0, 0, 0);
+            state.segments.forEach(s => {
+                includePoint(s.x1, s.y1, s.z1);
+                includePoint(s.x2, s.y2, s.z2);
+                if (s.type === 'G02' || s.type === 'G03') {
+                    const steps = 12;
+                    for (let k = 0; k <= steps; k++) {
+                        const ang = s.startAngle + (s.sweep * k) / steps;
+                        const zInterp = s.z1 + ((s.z2 - s.z1) * k) / steps;
+                        includePoint(s.cx + s.radius * Math.cos(ang), s.cy + s.radius * Math.sin(ang), zInterp);
+                    }
+                }
+            });
+
+            const worldW = Math.max(maxPX - minPX, 20);
+            const worldH = Math.max(maxPY - minPY, 20);
+            const pad = 85;
+
+            const scaleX = (rect.width - pad * 2) / worldW;
+            const scaleY = (rect.height - pad * 2) / worldH;
+            state.view.scale = Math.max(0.2, Math.min(scaleX, scaleY, 40));
+
+            const centerPX = (minPX + maxPX) / 2;
+            const centerPY = (minPY + maxPY) / 2;
+            state.view.offsetX = rect.width / 2 - centerPX * state.view.scale;
+            state.view.offsetY = rect.height / 2 + centerPY * state.view.scale;
+
+            drawCADViewport();
+        }
+
+        function drawCADViewport() {
+            const rect = canvas.parentElement.getBoundingClientRect();
+            const width = rect.width;
+            const height = rect.height;
+            const isIso = state.view.mode === 'ISO';
+
+            // 1. Clear AutoCAD Dark Background
+            ctx.fillStyle = '#121417';
+            ctx.fillRect(0, 0, width, height);
+
+            // 2. Adaptive CAD Gridlines
+            const targetPx = 45;
+            const rawStep = targetPx / state.view.scale;
+            const mag = Math.pow(10, Math.floor(Math.log10(rawStep)));
+            const norm = rawStep / mag;
+            let gridStep = mag;
+            if (norm > 5) gridStep = 10 * mag;
+            else if (norm > 2) gridStep = 5 * mag;
+            else if (norm > 1) gridStep = 2 * mag;
+
+            document.getElementById('status-grid-step').textContent = `${Number(gridStep.toPrecision(3))} ${state.sim.modal.units === 'G20' ? 'in' : 'mm'}`;
+
+            if (state.view.showGrid) {
+                ctx.lineWidth = 1;
+
+                if (!isIso) {
+                    // 2D Top View Orthogonal Grid
+                    const topLeft = screenToWorld(0, 0);
+                    const bottomRight = screenToWorld(width, height);
+
+                    const startX = Math.floor(topLeft.x / gridStep) * gridStep;
+                    const endX = Math.ceil(bottomRight.x / gridStep) * gridStep;
+                    const startY = Math.floor(bottomRight.y / gridStep) * gridStep;
+                    const endY = Math.ceil(topLeft.y / gridStep) * gridStep;
+
+                    for (let gx = startX; gx <= endX; gx += gridStep) {
+                        const sx = worldToScreen(gx, 0, 0).x;
+                        const isMajor = Math.abs(Math.round(gx / gridStep) % 5) === 0;
+                        ctx.strokeStyle = isMajor ? '#242933' : '#191c22';
+                        ctx.beginPath();
+                        ctx.moveTo(sx, 0);
+                        ctx.lineTo(sx, height);
+                        ctx.stroke();
+                    }
+
+                    for (let gy = startY; gy <= endY; gy += gridStep) {
+                        const sy = worldToScreen(0, gy, 0).y;
+                        const isMajor = Math.abs(Math.round(gy / gridStep) % 5) === 0;
+                        ctx.strokeStyle = isMajor ? '#242933' : '#191c22';
+                        ctx.beginPath();
+                        ctx.moveTo(0, sy);
+                        ctx.lineTo(width, sy);
+                        ctx.stroke();
+                    }
+                } else {
+                    // 3D Isometric XY Worktable Grid (Z = 0 plane)
+                    const corners = [
+                        screenToWorld(0, 0),
+                        screenToWorld(width, 0),
+                        screenToWorld(width, height),
+                        screenToWorld(0, height)
+                    ];
+                    let minWX = Infinity, maxWX = -Infinity, minWY = Infinity, maxWY = -Infinity;
+                    corners.forEach(c => {
+                        minWX = Math.min(minWX, c.x);
+                        maxWX = Math.max(maxWX, c.x);
+                        minWY = Math.min(minWY, c.y);
+                        maxWY = Math.max(maxWY, c.y);
+                    });
+
+                    // Clamp grid span so extreme panning stays fast
+                    const spanLimit = gridStep * 60;
+                    const gxStart = Math.max(Math.floor(minWX / gridStep) * gridStep, -spanLimit);
+                    const gxEnd = Math.min(Math.ceil(maxWX / gridStep) * gridStep, spanLimit);
+                    const gyStart = Math.max(Math.floor(minWY / gridStep) * gridStep, -spanLimit);
+                    const gyEnd = Math.min(Math.ceil(maxWY / gridStep) * gridStep, spanLimit);
+
+                    for (let gx = gxStart; gx <= gxEnd; gx += gridStep) {
+                        const pStart = worldToScreen(gx, gyStart, 0);
+                        const pEnd = worldToScreen(gx, gyEnd, 0);
+                        const isMajor = Math.abs(Math.round(gx / gridStep) % 5) === 0;
+                        ctx.strokeStyle = isMajor ? '#252b36' : '#191d24';
+                        ctx.beginPath();
+                        ctx.moveTo(pStart.x, pStart.y);
+                        ctx.lineTo(pEnd.x, pEnd.y);
+                        ctx.stroke();
+                    }
+
+                    for (let gy = gyStart; gy <= gyEnd; gy += gridStep) {
+                        const pStart = worldToScreen(gxStart, gy, 0);
+                        const pEnd = worldToScreen(gxEnd, gy, 0);
+                        const isMajor = Math.abs(Math.round(gy / gridStep) % 5) === 0;
+                        ctx.strokeStyle = isMajor ? '#252b36' : '#191d24';
+                        ctx.beginPath();
+                        ctx.moveTo(pStart.x, pStart.y);
+                        ctx.lineTo(pEnd.x, pEnd.y);
+                        ctx.stroke();
+                    }
+                }
+            }
+
+            // 3. World Origin Axes (X = Red, Y = Green, Z = Blue in Isometric)
+            const origin = worldToScreen(0, 0, 0);
+
+            if (!isIso) {
+                // Subtle full-screen axis hairlines in 2D Top view
+                ctx.lineWidth = 1;
+                ctx.strokeStyle = 'rgba(255, 82, 82, 0.25)';
+                ctx.beginPath();
+                ctx.moveTo(0, origin.y);
+                ctx.lineTo(width, origin.y);
+                ctx.stroke();
+
+                ctx.strokeStyle = 'rgba(0, 230, 118, 0.25)';
+                ctx.beginPath();
+                ctx.moveTo(origin.x, 0);
+                ctx.lineTo(origin.x, height);
+                ctx.stroke();
+
+                const axisLen = 36;
+                // X Axis Arrow
+                ctx.strokeStyle = '#ff5252';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(origin.x, origin.y);
+                ctx.lineTo(origin.x + axisLen, origin.y);
+                ctx.stroke();
+                ctx.fillStyle = '#ff5252';
+                ctx.font = 'bold 11px JetBrains Mono';
+                ctx.fillText('X', origin.x + axisLen + 4, origin.y + 4);
+
+                // Y Axis Arrow
+                ctx.strokeStyle = '#00e676';
+                ctx.beginPath();
+                ctx.moveTo(origin.x, origin.y);
+                ctx.lineTo(origin.x, origin.y - axisLen);
+                ctx.stroke();
+                ctx.fillStyle = '#00e676';
+                ctx.fillText('Y', origin.x - 4, origin.y - axisLen - 5);
+            } else {
+                // 3D Isometric Triad (X = Red, Y = Green, Z = Blue)
+                const triadWorldLen = Math.max(18 / state.view.scale * 2.2, 12);
+                const xTip = worldToScreen(triadWorldLen, 0, 0);
+                const yTip = worldToScreen(0, triadWorldLen, 0);
+                const zTip = worldToScreen(0, 0, triadWorldLen);
+
+                ctx.lineWidth = 2.2;
+                ctx.font = 'bold 11px JetBrains Mono';
+
+                // X Axis (Red)
+                ctx.strokeStyle = '#ff5252';
+                ctx.beginPath();
+                ctx.moveTo(origin.x, origin.y);
+                ctx.lineTo(xTip.x, xTip.y);
+                ctx.stroke();
+                ctx.fillStyle = '#ff5252';
+                ctx.fillText('X', xTip.x + 5, xTip.y + 4);
+
+                // Y Axis (Green)
+                ctx.strokeStyle = '#00e676';
+                ctx.beginPath();
+                ctx.moveTo(origin.x, origin.y);
+                ctx.lineTo(yTip.x, yTip.y);
+                ctx.stroke();
+                ctx.fillStyle = '#00e676';
+                ctx.fillText('Y', yTip.x - 12, yTip.y + 4);
+
+                // Z Axis (Blue)
+                ctx.strokeStyle = '#38bdf8';
+                ctx.beginPath();
+                ctx.moveTo(origin.x, origin.y);
+                ctx.lineTo(zTip.x, zTip.y);
+                ctx.stroke();
+                ctx.fillStyle = '#38bdf8';
+                ctx.fillText('Z', zTip.x - 4, zTip.y - 6);
+            }
+
+            // Origin box
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(origin.x - 4, origin.y - 4, 8, 8);
+
+            // 4. Render Compiled Toolpath Segments
+            const maxSegToRender = state.sim.isPlaying || state.sim.currentSegIdx < state.segments.length
+                ? state.sim.currentSegIdx
+                : state.segments.length - 1;
+
+            // First pass: Faint ghost preview of full toolpath when animating
+            if (state.segments.length > 0 && maxSegToRender < state.segments.length - 1) {
+                state.segments.forEach(seg => drawSegment(seg, 1.0, true));
+            }
+
+            // Second pass: Executed toolpath up to current simulation step
+            for (let i = 0; i <= maxSegToRender && i < state.segments.length; i++) {
+                const seg = state.segments[i];
+                const prog = (i === state.sim.currentSegIdx && state.sim.currentSegIdx < state.segments.length)
+                    ? state.sim.segProgress
+                    : 1.0;
+                drawSegment(seg, prog, false);
+            }
+
+            // 5. Render Active Spindle / Cutter Head Marker
+            const toolPos = worldToScreen(state.sim.toolX, state.sim.toolY, state.sim.toolZ);
+            const isCutting = state.sim.toolZ <= 0;
+
+            if (isIso) {
+                // Vertical Z-depth drop line from Z=0 work surface to tool tip
+                const surfacePos = worldToScreen(state.sim.toolX, state.sim.toolY, 0);
+                ctx.save();
+                ctx.strokeStyle = isCutting ? 'rgba(255, 234, 0, 0.55)' : 'rgba(0, 229, 255, 0.45)';
+                ctx.lineWidth = 1.2;
+                ctx.setLineDash([3, 3]);
+                ctx.beginPath();
+                ctx.moveTo(surfacePos.x, surfacePos.y);
+                ctx.lineTo(toolPos.x, toolPos.y);
+                ctx.stroke();
+                ctx.restore();
+
+                // Surface crosshair ring on Z=0 plane
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.arc(surfacePos.x, surfacePos.y, 4, 0, Math.PI * 2);
+                ctx.stroke();
+
+                // 3D Cylindrical Endmill Cutter Graphic
+                const toolRadiusPx = 5.5;
+                const toolHeightPx = 26;
+                const topY = toolPos.y - toolHeightPx;
+
+                // Tool body cylinder
+                ctx.fillStyle = isCutting ? 'rgba(255, 234, 0, 0.28)' : 'rgba(0, 229, 255, 0.25)';
+                ctx.strokeStyle = isCutting ? '#ffea00' : '#00e5ff';
+                ctx.lineWidth = 1.5;
+
+                ctx.beginPath();
+                ctx.ellipse(toolPos.x, topY, toolRadiusPx, toolRadiusPx * 0.55, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+
+                ctx.beginPath();
+                ctx.moveTo(toolPos.x - toolRadiusPx, topY);
+                ctx.lineTo(toolPos.x - toolRadiusPx, toolPos.y);
+                ctx.ellipse(toolPos.x, toolPos.y, toolRadiusPx, toolRadiusPx * 0.55, 0, Math.PI, 0, true);
+                ctx.lineTo(toolPos.x + toolRadiusPx, topY);
+                ctx.fill();
+                ctx.stroke();
+            } else {
+                // 2D Top View Cutter Ring
+                ctx.beginPath();
+                ctx.arc(toolPos.x, toolPos.y, isCutting ? 11 : 8, 0, Math.PI * 2);
+                ctx.fillStyle = isCutting ? 'rgba(255, 234, 0, 0.22)' : 'rgba(0, 229, 255, 0.2)';
+                ctx.fill();
+
+                ctx.beginPath();
+                ctx.arc(toolPos.x, toolPos.y, 4.5, 0, Math.PI * 2);
+                ctx.fillStyle = isCutting ? '#ffea00' : '#00e5ff';
+                ctx.fill();
+                ctx.strokeStyle = '#121417';
+                ctx.lineWidth = 1.5;
+                ctx.stroke();
+            }
+
+            // 6. AutoCAD Full-Viewport Crosshair when hovering canvas
+            if (state.cursor.inside && !state.view.isDragging) {
+                let cx = state.cursor.screenX;
+                let cy = state.cursor.screenY;
+
+                if (state.view.snapToGrid) {
+                    const snappedW = {
+                        x: Math.round(state.cursor.worldX / gridStep) * gridStep,
+                        y: Math.round(state.cursor.worldY / gridStep) * gridStep
+                    };
+                    const snappedS = worldToScreen(snappedW.x, snappedW.y, 0);
+                    cx = snappedS.x;
+                    cy = snappedS.y;
+
+                    // Snap aperture marker
+                    ctx.strokeStyle = '#ffea00';
+                    ctx.lineWidth = 1.2;
+                    ctx.strokeRect(cx - 5, cy - 5, 10, 10);
+                }
+
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+                ctx.lineWidth = 1;
+                ctx.setLineDash([]);
+                ctx.beginPath();
+                ctx.moveTo(0, cy);
+                ctx.lineTo(width, cy);
+                ctx.moveTo(cx, 0);
+                ctx.lineTo(cx, height);
+                ctx.stroke();
+            }
+        }
+
+        function drawSegment(seg, progress, isGhost) {
+            if (seg.type === 'STATE') return;
+            if (seg.type === 'G00' && !state.view.showRapids) return;
+
+            const isIso = state.view.mode === 'ISO';
+            const p1 = worldToScreen(seg.x1, seg.y1, seg.z1);
+            ctx.save();
+
+            // In Isometric mode, draw subtle Z=0 shadow projection for cutting moves so 3D depth is unmistakable
+            if (isIso && !isGhost && seg.type !== 'G00' && (Math.abs(seg.z1) > 0.01 || Math.abs(seg.z2) > 0.01)) {
+                const s1 = worldToScreen(seg.x1, seg.y1, 0);
+                ctx.save();
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.09)';
+                ctx.lineWidth = 1;
+                ctx.setLineDash([2, 3]);
+                if (seg.type === 'G01') {
+                    const tx = seg.x1 + (seg.x2 - seg.x1) * progress;
+                    const ty = seg.y1 + (seg.y2 - seg.y1) * progress;
+                    const s2 = worldToScreen(tx, ty, 0);
+                    ctx.beginPath();
+                    ctx.moveTo(s1.x, s1.y);
+                    ctx.lineTo(s2.x, s2.y);
+                    ctx.stroke();
+                } else if (seg.type === 'G02' || seg.type === 'G03') {
+                    const steps = Math.max(8, Math.ceil((Math.abs(seg.sweep) * progress) / 0.15));
+                    ctx.beginPath();
+                    for (let i = 0; i <= steps; i++) {
+                        const ang = seg.startAngle + (seg.sweep * progress * i) / steps;
+                        const sp = worldToScreen(seg.cx + seg.radius * Math.cos(ang), seg.cy + seg.radius * Math.sin(ang), 0);
+                        if (i === 0) ctx.moveTo(sp.x, sp.y);
+                        else ctx.lineTo(sp.x, sp.y);
+                    }
+                    ctx.stroke();
+                }
+                ctx.restore();
+            }
+
+            if (seg.type === 'G00') {
+                ctx.strokeStyle = isGhost ? 'rgba(0, 229, 255, 0.15)' : '#00e5ff';
+                ctx.lineWidth = 1.4;
+                ctx.setLineDash([6, 5]);
+                const tx = seg.x1 + (seg.x2 - seg.x1) * progress;
+                const ty = seg.y1 + (seg.y2 - seg.y1) * progress;
+                const tz = seg.z1 + (seg.z2 - seg.z1) * progress;
+                const p2 = worldToScreen(tx, ty, tz);
+
+                ctx.beginPath();
+                ctx.moveTo(p1.x, p1.y);
+                ctx.lineTo(p2.x, p2.y);
+                ctx.stroke();
+            } else if (seg.type === 'G01') {
+                ctx.strokeStyle = isGhost ? 'rgba(0, 230, 118, 0.15)' : '#00e676';
+                ctx.lineWidth = 2.4;
+                ctx.setLineDash([]);
+                const tx = seg.x1 + (seg.x2 - seg.x1) * progress;
+                const ty = seg.y1 + (seg.y2 - seg.y1) * progress;
+                const tz = seg.z1 + (seg.z2 - seg.z1) * progress;
+                const p2 = worldToScreen(tx, ty, tz);
+
+                ctx.beginPath();
+                ctx.moveTo(p1.x, p1.y);
+                ctx.lineTo(p2.x, p2.y);
+                ctx.stroke();
+
+                // Endpoint vertex dot
+                if (!isGhost && progress >= 1) {
+                    ctx.fillStyle = '#ffffff';
+                    ctx.fillRect(p2.x - 2, p2.y - 2, 4, 4);
+                }
+            } else if (seg.type === 'G02' || seg.type === 'G03') {
+                ctx.strokeStyle = isGhost ? 'rgba(52, 211, 153, 0.15)' : '#34d399';
+                ctx.lineWidth = 2.4;
+                ctx.setLineDash([]);
+
+                if (!isIso) {
+                    // Exact 2D Canvas Arc in Top View (Y-up world maps to Y-down screen, inverting CW/CCW)
+                    const centerScreen = worldToScreen(seg.cx, seg.cy, 0);
+                    const radiusScreen = seg.radius * state.view.scale;
+                    const canvasStartAngle = -seg.startAngle;
+                    const canvasEndAngle = -(seg.startAngle + seg.sweep * progress);
+                    const anticlockwiseCanvas = !seg.cw;
+
+                    ctx.beginPath();
+                    ctx.arc(centerScreen.x, centerScreen.y, radiusScreen, canvasStartAngle, canvasEndAngle, anticlockwiseCanvas);
+                    ctx.stroke();
+                } else {
+                    // Projected 3D Isometric Elliptical/Helical Polyline Interpolation
+                    const totalAngle = seg.sweep * progress;
+                    const steps = Math.max(10, Math.ceil(Math.abs(totalAngle) / 0.12));
+                    ctx.beginPath();
+                    for (let i = 0; i <= steps; i++) {
+                        const t = i / steps;
+                        const ang = seg.startAngle + totalAngle * t;
+                        const wx = seg.cx + seg.radius * Math.cos(ang);
+                        const wy = seg.cy + seg.radius * Math.sin(ang);
+                        const wz = seg.z1 + (seg.z2 - seg.z1) * progress * t;
+                        const sp = worldToScreen(wx, wy, wz);
+                        if (i === 0) ctx.moveTo(sp.x, sp.y);
+                        else ctx.lineTo(sp.x, sp.y);
+                    }
+                    ctx.stroke();
+                }
+
+                if (!isGhost && progress >= 1) {
+                    const endP = worldToScreen(seg.x2, seg.y2, seg.z2);
+                    ctx.fillStyle = '#ffffff';
+                    ctx.fillRect(endP.x - 2, endP.y - 2, 4, 4);
+                }
+            }
+
+            ctx.restore();
+        }
+
+        // =========================================================================
+        // 6. SIMULATION PLAYBACK & DRO UPDATES
+        // =========================================================================
+        function updateDRO(x, y, z, modal) {
+            state.sim.toolX = x;
+            state.sim.toolY = y;
+            state.sim.toolZ = z;
+            if (modal) state.sim.modal = { ...modal };
+
+            document.getElementById('dro-x').textContent = x.toFixed(3);
+            document.getElementById('dro-y').textContent = y.toFixed(3);
+            document.getElementById('dro-z').textContent = z.toFixed(3);
+
+            const m = state.sim.modal;
+            document.getElementById('hud-units').textContent = m.units === 'G20' ? 'INCH (G20)' : 'MM (G21)';
+            document.getElementById('modal-motion').textContent = m.motion;
+            document.getElementById('modal-dist').textContent = m.dist;
+            document.getElementById('modal-feed').textContent = `F: ${m.feed}`;
+            document.getElementById('modal-spindle').textContent = m.spindle === 'OFF' ? 'SPDL: OFF' : `SPDL: ${m.spindle} ${m.spindleRpm}`;
+            document.getElementById('modal-coolant').textContent = `COOL: ${m.coolant}`;
+        }
+
+        function resetSimulationToCompleteOrStart(toStart = true) {
+            state.sim.isPlaying = false;
+            updatePlayButtonUI();
+
+            if (state.segments.length === 0) {
+                state.sim.currentSegIdx = 0;
+                state.sim.segProgress = 0;
+                updateDRO(0, 0, 5, { motion: 'G00', dist: 'G90', units: 'G21', feed: 0, spindle: 'OFF', spindleRpm: 0, coolant: 'OFF' });
+                activeLineMarker.classList.add('hidden');
+                drawCADViewport();
+                return;
+            }
+
+            if (toStart) {
+                state.sim.currentSegIdx = 0;
+                state.sim.segProgress = 0;
+                const first = state.segments[0];
+                updateDRO(first.x1, first.y1, first.z1, first.modal);
+            } else {
+                // Show full completed toolpath immediately upon editing
+                state.sim.currentSegIdx = state.segments.length;
+                state.sim.segProgress = 1.0;
+                const last = state.segments[state.segments.length - 1];
+                updateDRO(last.x2, last.y2, last.z2, last.modal);
+            }
+            updateActiveLineIndicator();
+            drawCADViewport();
+        }
+
+        function updatePlayButtonUI() {
+            const icon = document.getElementById('icon-play-pause');
+            const text = document.getElementById('text-play-pause');
+            if (state.sim.isPlaying) {
+                icon.className = 'fa-solid fa-pause';
+                text.textContent = 'Pause';
+            } else {
+                icon.className = 'fa-solid fa-play';
+                text.textContent = 'Run';
+            }
+        }
+
+        function animationLoop(timestamp) {
+            if (state.sim.isPlaying && state.segments.length > 0) {
+                if (!state.sim.lastFrameTime) state.sim.lastFrameTime = timestamp;
+                const dt = (timestamp - state.sim.lastFrameTime) / 1000;
+                state.sim.lastFrameTime = timestamp;
+
+                const speedVal = parseInt(document.getElementById('sim-speed').value, 10);
+                const seg = state.segments[state.sim.currentSegIdx];
+
+                if (seg) {
+                    // Calculate segment geometric length so speed feels natural
+                    let segLen = Math.hypot(seg.x2 - seg.x1, seg.y2 - seg.y1, seg.z2 - seg.z1);
+                    if (seg.type === 'G02' || seg.type === 'G03') {
+                        segLen = Math.abs(seg.sweep) * seg.radius;
+                    }
+                    const effectiveLen = Math.max(segLen, 5);
+                    const unitsPerSec = (seg.type === 'G00' ? 140 : 65) * (speedVal / 3);
+                    state.sim.segProgress += (unitsPerSec * dt) / effectiveLen;
+
+                    if (state.sim.segProgress >= 1.0) {
+                        updateDRO(seg.x2, seg.y2, seg.z2, seg.modal);
+                        state.sim.currentSegIdx++;
+                        state.sim.segProgress = 0;
+
+                        if (state.sim.currentSegIdx >= state.segments.length) {
+                            state.sim.isPlaying = false;
+                            updatePlayButtonUI();
+                        }
+                    } else {
+                        // Interpolate intermediate toolhead position
+                        let ix, iy, iz;
+                        iz = seg.z1 + (seg.z2 - seg.z1) * state.sim.segProgress;
+                        if (seg.type === 'G02' || seg.type === 'G03') {
+                            const curAng = seg.startAngle + seg.sweep * state.sim.segProgress;
+                            ix = seg.cx + seg.radius * Math.cos(curAng);
+                            iy = seg.cy + seg.radius * Math.sin(curAng);
+                        } else {
+                            ix = seg.x1 + (seg.x2 - seg.x1) * state.sim.segProgress;
+                            iy = seg.y1 + (seg.y2 - seg.y1) * state.sim.segProgress;
+                        }
+                        updateDRO(ix, iy, iz, seg.modal);
+                    }
+                    updateActiveLineIndicator();
+                    drawCADViewport();
+                }
+            }
+            requestAnimationFrame(animationLoop);
+        }
+
+        // =========================================================================
+        // 7. DUAL INPUT METHOD A: RIBBON BUTTONS & PARAMETER BUILDER DIALOG
+        // =========================================================================
+        const drawer = document.getElementById('param-builder-drawer');
+        const builderInputs = document.getElementById('builder-inputs');
+
+        function openCommandBuilder(cmdCode) {
+            const spec = COMMAND_SPECS[cmdCode];
+            if (!spec) return;
+
+            state.activeBuilderCmd = cmdCode;
+            const badge = document.getElementById('builder-code-badge');
+            badge.textContent = cmdCode;
+            badge.className = `font-mono text-sm font-bold px-2.5 py-1 rounded ${spec.color}`;
+
+            document.getElementById('builder-title').textContent = spec.title;
+            document.getElementById('builder-desc').textContent = spec.desc;
+
+            builderInputs.innerHTML = '';
+
+            if (spec.params.length === 0) {
+                builderInputs.innerHTML = `<span class="text-xs text-gray-400 italic px-2">No parameters required — click Insert Command to add <strong class="text-white">${cmdCode}</strong>.</span>`;
+            } else {
+                spec.params.forEach(p => {
+                    const wrapper = document.createElement('div');
+                    wrapper.className = 'flex items-center bg-cad-canvas border border-cad-border rounded px-2 py-1 focus-within:border-cad-cyan';
+                    wrapper.innerHTML = `
+                        <label class="font-mono text-xs font-bold text-cad-cyan mr-1.5" title="${p.hint}">${p.key}:</label>
+                        <input type="number" step="any" data-param="${p.key}" placeholder="${p.placeholder}" class="w-20 bg-transparent text-xs font-mono text-white focus:outline-none placeholder-gray-600" title="${p.hint}">
+                    `;
+                    builderInputs.appendChild(wrapper);
+                });
+            }
+
+            drawer.classList.remove('hidden');
+            const firstInput = builderInputs.querySelector('input');
+            if (firstInput) firstInput.focus();
+        }
+
+        document.querySelectorAll('.cmd-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const cmd = btn.getAttribute('data-cmd');
+                openCommandBuilder(cmd);
+            });
+        });
+
+        document.getElementById('btn-close-builder').addEventListener('click', () => {
+            drawer.classList.add('hidden');
+            state.activeBuilderCmd = null;
+        });
+
+        document.getElementById('builder-form').addEventListener('submit', (e) => {
+            e.preventDefault();
+            if (!state.activeBuilderCmd) return;
+
+            const parts = [state.activeBuilderCmd];
+            builderInputs.querySelectorAll('input').forEach(inp => {
+                const val = inp.value.trim();
+                if (val !== '') {
+                    parts.push(`${inp.getAttribute('data-param')}${val}`);
+                }
+            });
+
+            const formattedLine = parts.join(' ');
+            appendGCodeLine(formattedLine, 'Ribbon Builder');
+            drawer.classList.add('hidden');
+            state.activeBuilderCmd = null;
+        });
+
+        document.getElementById('btn-add-comment').addEventListener('click', () => {
+            appendGCodeLine('(Operator Note: Check tool clearance)', 'Ribbon');
+        });
+
+        // =========================================================================
+        // 8. DUAL INPUT METHOD B: AUTOCAD BOTTOM COMMAND LINE
+        // =========================================================================
+        const cmdInput = document.getElementById('cmd-line-input');
+        const cmdHistoryLog = document.getElementById('cmd-history-log');
+
+        function logToTerminal(message, type = 'info') {
+            const entry = document.createElement('div');
+            if (type === 'cmd') {
+                entry.innerHTML = `<span class="text-cad-cyan font-bold">Command:</span> <span class="text-white">${escapeHtml(message)}</span>`;
+            } else if (type === 'error') {
+                entry.innerHTML = `<span class="text-rose-400 font-semibold">[Error]</span> <span class="text-rose-200">${escapeHtml(message)}</span>`;
+            } else {
+                entry.innerHTML = `<span class="text-emerald-400">✓</span> <span class="text-gray-300">${escapeHtml(message)}</span>`;
+            }
+            cmdHistoryLog.appendChild(entry);
+            cmdHistoryLog.scrollTop = cmdHistoryLog.scrollHeight;
+        }
+
+        function appendGCodeLine(lineText, source = 'Command Line') {
+            const cleanLine = lineText.trim().toUpperCase();
+            if (!cleanLine) return;
+
+            const currentVal = textarea.value;
+            const needsNewline = currentVal.length > 0 && !currentVal.endsWith('\n');
+            textarea.value = currentVal + (needsNewline ? '\n' : '') + cleanLine + '\n';
+            textarea.scrollTop = textarea.scrollHeight;
+
+            updateEditorAndCompile(true);
+            logToTerminal(`Inserted via ${source}: ${cleanLine}`, 'info');
+        }
+
+        function executeCommandLineInput() {
+            const raw = cmdInput.value.trim();
+            if (!raw) return;
+
+            logToTerminal(raw, 'cmd');
+            state.cmdHistory.push(raw);
+            state.cmdHistoryIdx = state.cmdHistory.length;
+            cmdInput.value = '';
+
+            const upper = raw.toUpperCase();
+
+            // Support convenient AutoCAD utility aliases in command line
+            if (upper === 'Z' || upper === 'ZOOM' || upper === 'FIT') {
+                zoomExtents();
+                logToTerminal('Viewport zoomed to toolpath extents.');
+                return;
+            }
+            if (upper === 'CLEAR' || upper === 'NEW') {
+                textarea.value = '';
+                updateEditorAndCompile(true);
+                logToTerminal('Program cleared.');
+                return;
+            }
+            if (upper === 'RUN' || upper === 'PLAY') {
+                startPlayback();
+                logToTerminal('Started toolpath simulation.');
+                return;
+            }
+
+            // Validate basic G/M code or axis word format
+            const isValidSyntax = /^(\(.*\)|;.*|[GMXYZIJRFSTN][+-]?\d+(\.\d+)?(\s+[GMXYZIJRFSTN][+-]?\d+(\.\d+)?)*)$/i.test(upper);
+            if (!isValidSyntax) {
+                logToTerminal(`Unrecognized syntax "${raw}". Example: G01 X50 Y25 F200`, 'error');
+                return;
+            }
+
+            appendGCodeLine(upper, 'Command Line');
+        }
+
+        cmdInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                executeCommandLineInput();
+            } else if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                if (state.cmdHistoryIdx > 0) {
+                    state.cmdHistoryIdx--;
+                    cmdInput.value = state.cmdHistory[state.cmdHistoryIdx];
+                }
+            } else if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                if (state.cmdHistoryIdx < state.cmdHistory.length - 1) {
+                    state.cmdHistoryIdx++;
+                    cmdInput.value = state.cmdHistory[state.cmdHistoryIdx];
+                } else {
+                    state.cmdHistoryIdx = state.cmdHistory.length;
+                    cmdInput.value = '';
+                }
+            }
+        });
+
+        document.getElementById('btn-exec-cmd').addEventListener('click', executeCommandLineInput);
+
+        // =========================================================================
+        // 9. CANVAS INTERACTION (PAN, ZOOM, CURSOR READOUT, CLICK-TO-COORDINATE)
+        // =========================================================================
+        canvas.addEventListener('wheel', (e) => {
+            e.preventDefault();
+            const rect = canvas.getBoundingClientRect();
+            const mouseX = e.clientX - rect.left;
+            const mouseY = e.clientY - rect.top;
+
+            const planeBefore = {
+                px: (mouseX - state.view.offsetX) / state.view.scale,
+                py: (state.view.offsetY - mouseY) / state.view.scale
+            };
+            const zoomFactor = e.deltaY < 0 ? 1.15 : 0.87;
+            state.view.scale = Math.max(0.15, Math.min(state.view.scale * zoomFactor, 80));
+
+            // Keep point under mouse stationary in both Top and Isometric modes
+            state.view.offsetX = mouseX - planeBefore.px * state.view.scale;
+            state.view.offsetY = mouseY + planeBefore.py * state.view.scale;
+
+            drawCADViewport();
+        }, { passive: false });
+
+        canvas.addEventListener('mousedown', (e) => {
+            if (e.button === 0 || e.button === 1) {
+                state.view.isDragging = true;
+                state.view.dragStartX = e.clientX - state.view.offsetX;
+                state.view.dragStartY = e.clientY - state.view.offsetY;
+                state.view.dragMoved = false;
+                canvas.classList.add('cad-grabbing');
+            }
+        });
+
+        window.addEventListener('mousemove', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            const sx = e.clientX - rect.left;
+            const sy = e.clientY - rect.top;
+
+            state.cursor.inside = (sx >= 0 && sx <= rect.width && sy >= 0 && sy <= rect.height);
+            state.cursor.screenX = sx;
+            state.cursor.screenY = sy;
+
+            if (state.view.isDragging) {
+                state.view.offsetX = e.clientX - state.view.dragStartX;
+                state.view.offsetY = e.clientY - state.view.dragStartY;
+                state.view.dragMoved = true;
+                drawCADViewport();
+                return;
+            }
+
+            const w = screenToWorld(sx, sy);
+            state.cursor.worldX = w.x;
+            state.cursor.worldY = w.y;
+
+            if (state.cursor.inside) {
+                document.getElementById('status-cursor-coords').textContent = `X: ${w.x.toFixed(2)}, Y: ${w.y.toFixed(2)}`;
+                drawCADViewport();
+            }
+        });
+
+        window.addEventListener('mouseup', (e) => {
+            if (state.view.isDragging) {
+                state.view.isDragging = false;
+                canvas.classList.remove('cad-grabbing');
+
+                // If user clicked a point on canvas without dragging and Parameter Builder is open, auto-fill X & Y!
+                if (!state.view.dragMoved && state.cursor.inside && state.activeBuilderCmd) {
+                    const xInput = builderInputs.querySelector('input[data-param="X"]');
+                    const yInput = builderInputs.querySelector('input[data-param="Y"]');
+                    if (xInput && yInput) {
+                        xInput.value = state.cursor.worldX.toFixed(1);
+                        yInput.value = state.cursor.worldY.toFixed(1);
+                        logToTerminal(`Picked coordinates from viewport: X${xInput.value} Y${yInput.value}`);
+                    }
+                }
+            }
+        });
+
+        canvas.addEventListener('mouseleave', () => {
+            state.cursor.inside = false;
+            drawCADViewport();
+        });
+
+        // =========================================================================
+        // 10. TOOLBAR, PLAYBACK, AND STATUS BAR BUTTON LISTENERS
+        // =========================================================================
+        function startPlayback() {
+            if (state.segments.length === 0) return;
+            if (state.sim.currentSegIdx >= state.segments.length) {
+                state.sim.currentSegIdx = 0;
+                state.sim.segProgress = 0;
+            }
+            state.sim.isPlaying = true;
+            state.sim.lastFrameTime = 0;
+            updatePlayButtonUI();
+        }
+
+        document.getElementById('btn-play-pause').addEventListener('click', () => {
+            if (state.sim.isPlaying) {
+                state.sim.isPlaying = false;
+                updatePlayButtonUI();
+            } else {
+                startPlayback();
+            }
+        });
+
+        document.getElementById('btn-stop-reset').addEventListener('click', () => {
+            resetSimulationToCompleteOrStart(true);
+        });
+
+        document.getElementById('btn-step-fwd').addEventListener('click', () => {
+            if (state.segments.length === 0) return;
+            state.sim.isPlaying = false;
+            updatePlayButtonUI();
+
+            if (state.sim.currentSegIdx >= state.segments.length) {
+                state.sim.currentSegIdx = 0;
+            }
+            const seg = state.segments[state.sim.currentSegIdx];
+            updateDRO(seg.x2, seg.y2, seg.z2, seg.modal);
+            state.sim.segProgress = 1.0;
+            updateActiveLineIndicator();
+            drawCADViewport();
+
+            if (state.sim.currentSegIdx < state.segments.length - 1) {
+                state.sim.currentSegIdx++;
+                state.sim.segProgress = 0;
+            }
+        });
+
+        document.getElementById('btn-step-back').addEventListener('click', () => {
+            if (state.segments.length === 0) return;
+            state.sim.isPlaying = false;
+            updatePlayButtonUI();
+
+            state.sim.currentSegIdx = Math.max(0, state.sim.currentSegIdx - 1);
+            const seg = state.segments[state.sim.currentSegIdx];
+            updateDRO(seg.x1, seg.y1, seg.z1, seg.modal);
+            state.sim.segProgress = 0;
+            updateActiveLineIndicator();
+            drawCADViewport();
+        });
+
+        document.getElementById('btn-clear-code').addEventListener('click', () => {
+            textarea.value = '';
+            updateEditorAndCompile(true);
+            logToTerminal('Cleared NC program editor.');
+        });
+
+        document.getElementById('preset-select').addEventListener('change', (e) => {
+            const key = e.target.value;
+            if (PRESET_PROGRAMS[key] !== undefined) {
+                textarea.value = PRESET_PROGRAMS[key];
+                updateEditorAndCompile(true);
+                zoomExtents();
+                logToTerminal(`Loaded sample part: ${e.target.options[e.target.selectedIndex].text}`);
+            }
+        });
+
+        document.getElementById('btn-zoom-fit').addEventListener('click', zoomExtents);
+        document.getElementById('btn-toggle-view').addEventListener('click', toggleViewMode);
+        document.getElementById('btn-canvas-view-pill').addEventListener('click', toggleViewMode);
+
+        // Keyboard shortcut 'V' to toggle Top (2D) / Isometric (3D) when not typing in an input
+        window.addEventListener('keydown', (e) => {
+            const tag = document.activeElement ? document.activeElement.tagName : '';
+            if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+            if (e.key === 'v' || e.key === 'V') {
+                e.preventDefault();
+                toggleViewMode();
+            }
+        });
+
+        document.getElementById('btn-reset-origin').addEventListener('click', () => {
+            const rect = canvas.parentElement.getBoundingClientRect();
+            state.view.offsetX = state.view.mode === 'ISO' ? rect.width * 0.5 : rect.width * 0.35;
+            state.view.offsetY = rect.height * 0.65;
+            drawCADViewport();
+        });
+
+        document.getElementById('btn-toggle-rapids').addEventListener('click', () => {
+            state.view.showRapids = !state.view.showRapids;
+            const btn = document.getElementById('btn-toggle-rapids');
+            const lbl = document.getElementById('lbl-rapids-state');
+            if (state.view.showRapids) {
+                btn.classList.add('border-cad-accent', 'text-cad-cyan');
+                btn.classList.remove('border-cad-border', 'text-gray-400');
+                lbl.textContent = 'Shown';
+            } else {
+                btn.classList.remove('border-cad-accent', 'text-cad-cyan');
+                btn.classList.add('border-cad-border', 'text-gray-400');
+                lbl.textContent = 'Hidden';
+            }
+            drawCADViewport();
+        });
+
+        document.getElementById('btn-toggle-snap').addEventListener('click', () => {
+            state.view.snapToGrid = !state.view.snapToGrid;
+            const txt = document.getElementById('snap-status-text');
+            txt.textContent = state.view.snapToGrid ? 'ON' : 'OFF';
+            txt.className = state.view.snapToGrid ? 'text-cad-green' : 'text-gray-500';
+            drawCADViewport();
+        });
+
+        document.getElementById('btn-toggle-grid').addEventListener('click', () => {
+            state.view.showGrid = !state.view.showGrid;
+            const btn = document.getElementById('btn-toggle-grid');
+            if (state.view.showGrid) {
+                btn.classList.add('border-cad-accent', 'text-cad-cyan');
+                btn.classList.remove('border-cad-border', 'text-gray-500');
+            } else {
+                btn.classList.remove('border-cad-accent', 'text-cad-cyan');
+                btn.classList.add('border-cad-border', 'text-gray-500');
+            }
+            drawCADViewport();
+        });
+
+        // =========================================================================
+        // 11. INITIALIZATION ON WINDOW LOAD
+        // =========================================================================
+        window.addEventListener('resize', resizeCanvas);
+
+        window.onload = function () {
+            textarea.value = PRESET_PROGRAMS.rounded_square;
+            resizeCanvas();
+            updateEditorAndCompile(true);
+            zoomExtents();
+            requestAnimationFrame(animationLoop);
+        };
+    </script>
+</body>
+</html>
