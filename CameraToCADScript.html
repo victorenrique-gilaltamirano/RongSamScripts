@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AutoCAD SCR Generator & Previewer</title>
+    <style>
+        body {
+            font-family: system-ui, -apple-system, sans-serif;
+            background-color: #f0f2f5;
+            color: #2c3e50;
+            margin: 0;
+            padding: 2rem;
+            display: flex;
+            justify-content: center;
+        }
+        .app-container {
+            display: grid;
+            grid-template-columns: 350px 1fr;
+            gap: 2rem;
+            max-width: 1200px;
+            width: 100%;
+        }
+        .panel {
+            background: #fff;
+            padding: 1.5rem;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+        }
+        .form-group {
+            margin-bottom: 1.5rem;
+        }
+        label {
+            display: block;
+            font-weight: 600;
+            margin-bottom: 0.5rem;
+            font-size: 0.9rem;
+        }
+        select, input, button, textarea {
+            font-size: 1rem;
+            padding: 0.5rem;
+            border: 1px solid #cbd5e1;
+            border-radius: 4px;
+            box-sizing: border-box;
+        }
+        select { width: 100%; }
+        .coord-group {
+            display: grid;
+            grid-template-columns: 100px 1fr 1fr 1fr;
+            gap: 0.5rem;
+            margin-bottom: 0.5rem;
+            align-items: center;
+            font-size: 0.9rem;
+        }
+        button {
+            background-color: #2563eb;
+            color: white;
+            border: none;
+            cursor: pointer;
+            padding: 0.75rem 1.5rem;
+            font-weight: 600;
+            width: 100%;
+            transition: background 0.2s;
+        }
+        button:hover { background-color: #1d4ed8; }
+        button.secondary {
+            background-color: #64748b;
+            width: auto;
+            flex: 1;
+        }
+        button.secondary:hover { background-color: #475569; }
+        textarea {
+            width: 100%;
+            height: 200px;
+            font-family: 'Courier New', monospace;
+            resize: vertical;
+        }
+        .button-group {
+            display: flex;
+            gap: 1rem;
+            margin-top: 1rem;
+        }
+        canvas {
+            background-color: #1e1e1e; /* AutoCAD classic dark theme */
+            border-radius: 4px;
+            width: 100%;
+            cursor: crosshair;
+        }
+        .canvas-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1rem;
+        }
+        .zoom-control {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+        .zoom-control input { width: 80px; }
+    </style>
+</head>
+<body>
+
+<div class="app-container">
+    <!-- LEFT PANEL: Controls -->
+    <div class="panel">
+        <h2 style="margin-top:0;">SCR Generator</h2>
+        
+        <div class="form-group">
+            <label for="entitySelect">Select Entity:</label>
+            <select id="entitySelect" onchange="renderInputFields()">
+                <option value="Line">Line</option>
+                <option value="Point">Point</option>
+                <option value="Circle3P">Circle (3 Points)</option>
+                <option value="Arc3P">Arc (3 Points)</option>
+            </select>
+        </div>
+
+        <div id="inputFields" class="form-group">
+            <!-- Inputs injected here -->
+        </div>
+
+        <button onclick="addCommand()">Draw & Add to Script</button>
+
+        <div class="form-group" style="margin-top: 2rem;">
+            <label for="scriptOutput">Script Output (.scr format):</label>
+            <textarea id="scriptOutput" placeholder="Commands will appear here..."></textarea>
+            <div class="button-group">
+                <button class="secondary" onclick="copyToClipboard()">Copy</button>
+                <button class="secondary" onclick="clearScript()">Clear</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- RIGHT PANEL: Canvas Preview -->
+    <div class="panel">
+        <div class="canvas-header">
+            <h2 style="margin:0;">Visual Preview</h2>
+            <div class="zoom-control">
+                <label for="zoomScale" style="margin:0;">Scale (Zoom):</label>
+                <input type="number" id="zoomScale" value="1" step="0.1" min="0.01" onchange="redraw()">
+            </div>
+        </div>
+        <!-- Set hard width/height to avoid canvas blurring -->
+        <canvas id="previewCanvas" width="700" height="600"></canvas>
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById('previewCanvas');
+    const ctx = canvas.getContext('2d');
+    
+    // Store all drawn entities to re-render them when zooming
+    let entities = [];
+
+    const entityDefinitions = {
+        Line: [
+            { label: 'Start Point', idPrefix: 'p1' },
+            { label: 'End Point', idPrefix: 'p2' }
+        ],
+        Point: [
+            { label: 'Coordinate', idPrefix: 'p1' }
+        ],
+        Circle3P: [
+            { label: 'Point 1', idPrefix: 'p1' },
+            { label: 'Point 2', idPrefix: 'p2' },
+            { label: 'Point 3', idPrefix: 'p3' }
+        ],
+        Arc3P: [
+            { label: 'Start Point', idPrefix: 'p1' },
+            { label: 'Second Pt.', idPrefix: 'p2' },
+            { label: 'End Point', idPrefix: 'p3' }
+        ]
+    };
+
+    function renderInputFields() {
+        const type = document.getElementById('entitySelect').value;
+        const container = document.getElementById('inputFields');
+        const fields = entityDefinitions[type];
+        
+        let html = '';
+        fields.forEach(field => {
+            html += `
+                <div class="coord-group">
+                    <em>${field.label}:</em><br>
+                    <input type="text" size="5" id="${field.idPrefix}x" placeholder="X" step="any" required>
+                    <input type="text" size="5" id="${field.idPrefix}y" placeholder="Y" step="any" required> 
+                </div>
+            `;
+        });
+        container.innerHTML = html;
+    }
+
+    function getPt(prefix) {
+        const x = parseFloat(document.getElementById(prefix + 'x').value) || 0;
+        const y = parseFloat(document.getElementById(prefix + 'y').value) || 0;
+        return { x, y };
+    }
+
+    function addCommand() {
+        const type = document.getElementById('entitySelect').value;
+        const output = document.getElementById('scriptOutput');
+        
+        let command = '';
+        let entityData = { type: type };
+
+        if (type === 'Line') {
+            entityData.p1 = getPt('p1');
+            entityData.p2 = getPt('p2');
+            command = `LINE ${entityData.p1.x},${entityData.p1.y} ${entityData.p2.x},${entityData.p2.y} \n`;
+        } 
+        else if (type === 'Point') {
+            entityData.p1 = getPt('p1');
+            command = `POINT ${entityData.p1.x},${entityData.p1.y}\n`;
+        } 
+        else if (type === 'Circle3P') {
+            entityData.p1 = getPt('p1');
+            entityData.p2 = getPt('p2');
+            entityData.p3 = getPt('p3');
+            command = `CIRCLE 3P ${entityData.p1.x},${entityData.p1.y} ${entityData.p2.x},${entityData.p2.y} ${entityData.p3.x},${entityData.p3.y}\n`;
+        } 
+        else if (type === 'Arc3P') {
+            entityData.p1 = getPt('p1');
+            entityData.p2 = getPt('p2');
+            entityData.p3 = getPt('p3');
+            command = `ARC ${entityData.p1.x},${entityData.p1.y} ${entityData.p2.x},${entityData.p2.y} ${entityData.p3.x},${entityData.p3.y}\n`;
+        }
+
+        output.value += command;
+        output.scrollTop = output.scrollHeight;
+        
+        entities.push(entityData);
+        redraw();
+        
+        // Focus back to first input
+        document.getElementById('p1x').focus();
+    }
+
+    // --- MATH & DRAWING LOGIC ---
+
+    // Calculate center and radius of a circle from 3 points
+    function getCircumcenter(p1, p2, p3) {
+        const D = 2 * (p1.x * (p2.y - p3.y) + p2.x * (p3.y - p1.y) + p3.x * (p1.y - p2.y));
+        if (Math.abs(D) < 0.0001) return null; // Points are in a straight line
+        
+        const cx = ((p1.x*p1.x + p1.y*p1.y)*(p2.y - p3.y) + (p2.x*p2.x + p2.y*p2.y)*(p3.y - p1.y) + (p3.x*p3.x + p3.y*p3.y)*(p1.y - p2.y)) / D;
+        const cy = ((p1.x*p1.x + p1.y*p1.y)*(p3.x - p2.x) + (p2.x*p2.x + p2.y*p2.y)*(p1.x - p3.x) + (p3.x*p3.x + p3.y*p3.y)*(p2.x - p1.x)) / D;
+        const r = Math.sqrt(Math.pow(p1.x - cx, 2) + Math.pow(p1.y - cy, 2));
+        return { cx, cy, r };
+    }
+
+    function redraw() {
+        const scale = parseFloat(document.getElementById('zoomScale').value) || 1;
+        
+        // Reset transform & clear canvas
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // Move origin to center, and flip Y axis to match AutoCAD (Y goes up)
+        ctx.translate(canvas.width / 2, canvas.height / 2);
+        ctx.scale(scale, -scale); 
+
+        // Draw Axis lines
+        ctx.beginPath();
+        ctx.strokeStyle = '#444'; // Subtle grid lines
+        ctx.lineWidth = 1 / scale; // Keep lines thin despite zoom
+        // X Axis
+        ctx.moveTo(-canvas.width/scale, 0); ctx.lineTo(canvas.width/scale, 0);
+        // Y Axis
+        ctx.moveTo(0, -canvas.height/scale); ctx.lineTo(0, canvas.height/scale);
+        ctx.stroke();
+
+        // Draw Entities
+        ctx.strokeStyle = '#00ff00'; // AutoCAD classic green
+        ctx.fillStyle = '#00ff00';
+        ctx.lineWidth = 2 / scale; // Maintain visual thickness across zoom
+
+        entities.forEach(ent => {
+            ctx.beginPath();
+            
+            if (ent.type === 'Line') {
+                ctx.moveTo(ent.p1.x, ent.p1.y);
+                ctx.lineTo(ent.p2.x, ent.p2.y);
+            } 
+            else if (ent.type === 'Point') {
+                const s = 4 / scale; // crosshair size
+                ctx.moveTo(ent.p1.x - s, ent.p1.y); ctx.lineTo(ent.p1.x + s, ent.p1.y);
+                ctx.moveTo(ent.p1.x, ent.p1.y - s); ctx.lineTo(ent.p1.x, ent.p1.y + s);
+            } 
+            else if (ent.type === 'Circle3P' || ent.type === 'Arc3P') {
+                const circle = getCircumcenter(ent.p1, ent.p2, ent.p3);
+                if (circle) {
+                    if (ent.type === 'Circle3P') {
+                        ctx.arc(circle.cx, circle.cy, circle.r, 0, Math.PI * 2);
+                    } else {
+                        // Math.atan2 returns angles in radians relative to the circle center
+                        const startAngle = Math.atan2(ent.p1.y - circle.cy, ent.p1.x - circle.cx);
+                        const endAngle = Math.atan2(ent.p3.y - circle.cy, ent.p3.x - circle.cx);
+                        
+                        // Cross product determines if sequence of points implies left/right turn
+                        const crossProduct = (ent.p2.x - ent.p1.x)*(ent.p3.y - ent.p1.y) - (ent.p2.y - ent.p1.y)*(ent.p3.x - ent.p1.x);
+                        const isCounterClockwise = crossProduct > 0;
+                        
+                        // Because we scaled Y by -1, HTML5 canvas native clockwise/counterclockwise drawing is visually flipped.
+                        // Passing the boolean opposite to standard expectations handles the inversion perfectly.
+                        ctx.arc(circle.cx, circle.cy, circle.r, startAngle, endAngle, isCounterClockwise);
+                    }
+                } else {
+                    console.warn("Points are collinear; cannot draw arc/circle.");
+                }
+            }
+            ctx.stroke();
+        });
+    }
+
+    function copyToClipboard() {
+        const output = document.getElementById('scriptOutput');
+        output.select();
+        navigator.clipboard.writeText(output.value)
+            .then(() => alert('Copied to clipboard!'))
+            .catch(err => console.error('Error:', err));
+    }
+
+    function clearScript() {
+        if(confirm('Clear the script and the canvas preview?')) {
+            document.getElementById('scriptOutput').value = '';
+            entities = []; // clear arrays
+            redraw(); // wipe canvas
+        }
+    }
+
+    // Initialize
+    window.onload = () => {
+        renderInputFields();
+        redraw();
+    };
+</script>
+
+</body>
+</html>
