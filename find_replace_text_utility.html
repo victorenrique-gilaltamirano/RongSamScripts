@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Find & Replace Tool</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+    body {
+      margin: 0;
+      padding: 20px;
+      background-color: #f4f4f5;
+      color: #18181b;
+    }
+    .container {
+      display: flex;
+      gap: 20px;
+      height: calc(100vh - 40px);
+      align-items: stretch;
+    }
+    .column {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+    }
+    .controls-column {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      width: 240px;
+      gap: 10px;
+    }
+    .label-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+      min-height: 24px;
+    }
+    label {
+      font-weight: 600;
+      font-size: 14px;
+      display: block;
+    }
+    .label-row label {
+      margin-bottom: 0;
+    }
+    textarea {
+      flex: 1;
+      width: 100%;
+      padding: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 14px;
+      border: 1px solid #d4d4d8;
+      border-radius: 6px;
+      resize: none;
+      background: #ffffff;
+    }
+    .meta-counter {
+      font-size: 12px;
+      color: #71717a;
+      margin-top: 6px;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+    input[type="text"] {
+      width: 100%;
+      padding: 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 14px;
+      border: 1px solid #d4d4d8;
+      border-radius: 6px;
+      background: #ffffff;
+    }
+    .primary-btn {
+      padding: 12px;
+      font-size: 15px;
+      font-weight: 600;
+      color: #ffffff;
+      background-color: #2563eb;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      margin-top: 6px;
+    }
+    .primary-btn:hover {
+      background-color: #1d4ed8;
+    }
+    .secondary-btn {
+      padding: 9px;
+      font-size: 13px;
+      font-weight: 600;
+      color: #3f3f46;
+      background-color: #e4e4e7;
+      border: 1px solid #d4d4d8;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .secondary-btn:hover {
+      background-color: #d4d4d8;
+    }
+    .copy-btn {
+      padding: 3px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      color: #3f3f46;
+      background-color: #e4e4e7;
+      border: 1px solid #d4d4d8;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+    .copy-btn:hover {
+      background-color: #d4d4d8;
+    }
+    .copy-btn.copied {
+      color: #ffffff;
+      background-color: #16a34a;
+      border-color: #16a34a;
+    }
+    .hint {
+      font-size: 12px;
+      color: #71717a;
+      margin-top: 4px;
+    }
+    .status {
+      font-size: 13px;
+      color: #16a34a;
+      text-align: center;
+      min-height: 18px;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="container">
+    <!-- Left Column: Original Text -->
+    <div class="column">
+      <div class="label-row">
+        <label for="originalText">Original Text</label>
+      </div>
+      <textarea id="originalText" placeholder="Paste your original text here..."></textarea>
+      <div class="meta-counter" id="originalMeta">0 chars · 0 lines</div>
+    </div>
+
+    <!-- Middle Column: Find, Replace With, and Buttons -->
+    <div class="controls-column">
+      <div>
+        <label for="findInput" style="margin-bottom: 6px;">Find</label>
+        <input type="text" id="findInput" placeholder="e.g. \t or space">
+      </div>
+
+      <div>
+        <label for="replaceInput" style="margin-bottom: 6px;">Replace with</label>
+        <input type="text" id="replaceInput" placeholder="e.g. \n or ,">
+      </div>
+
+      <button id="replaceBtn" class="primary-btn" type="button">Replace All</button>
+      <button id="useAsOriginalBtn" class="secondary-btn" type="button">← Use Result as Original</button>
+      <button id="clearBtn" class="secondary-btn" type="button">Clear</button>
+      <div class="status" id="statusMsg"></div>
+      <div class="hint">Supports: \n (newline), \t (tab), \r (carriage return), \\ (backslash), and literal spaces.</div>
+    </div>
+
+    <!-- Right Column: Result -->
+    <div class="column">
+      <div class="label-row">
+        <label for="resultText">Result</label>
+        <button id="copyBtn" class="copy-btn" type="button">Copy</button>
+      </div>
+      <textarea id="resultText" placeholder="Replaced text will appear here..." readonly></textarea>
+      <div class="meta-counter" id="resultMeta">0 chars · 0 lines</div>
+    </div>
+  </div>
+
+  <script>
+    const originalBox = document.getElementById('originalText');
+    const resultBox = document.getElementById('resultText');
+    const originalMeta = document.getElementById('originalMeta');
+    const resultMeta = document.getElementById('resultMeta');
+
+    function updateMeta(text, targetEl) {
+      const chars = text.length;
+      const lines = chars === 0 ? 0 : text.split(/\r\n|\r|\n/).length;
+      targetEl.textContent = `${chars.toLocaleString()} char${chars === 1 ? '' : 's'} · ${lines.toLocaleString()} line${lines === 1 ? '' : 's'}`;
+    }
+
+    function refreshAllCounters() {
+      updateMeta(originalBox.value, originalMeta);
+      updateMeta(resultBox.value, resultMeta);
+    }
+
+    originalBox.addEventListener('input', () => {
+      updateMeta(originalBox.value, originalMeta);
+    });
+
+    function parseEscapeSequences(str) {
+      return str.replace(/\\([ntr\\])/g, (match, char) => {
+        switch (char) {
+          case 'n': return '\n';
+          case 't': return '\t';
+          case 'r': return '\r';
+          case '\\': return '\\';
+          default: return match;
+        }
+      });
+    }
+
+    document.getElementById('replaceBtn').addEventListener('click', () => {
+      const original = originalBox.value;
+      const rawFind = document.getElementById('findInput').value;
+      const rawReplace = document.getElementById('replaceInput').value;
+      const statusMsg = document.getElementById('statusMsg');
+
+      if (rawFind === '') {
+        statusMsg.style.color = '#dc2626';
+        statusMsg.textContent = 'Please enter text to find.';
+        return;
+      }
+
+      const findStr = parseEscapeSequences(rawFind);
+      const replaceStr = parseEscapeSequences(rawReplace);
+
+      const parts = original.split(findStr);
+      const count = parts.length - 1;
+      const result = parts.join(replaceStr);
+
+      resultBox.value = result;
+      updateMeta(result, resultMeta);
+
+      statusMsg.style.color = '#16a34a';
+      statusMsg.textContent = `Replaced ${count} occurrence${count === 1 ? '' : 's'}.`;
+    });
+
+    document.getElementById('useAsOriginalBtn').addEventListener('click', () => {
+      const statusMsg = document.getElementById('statusMsg');
+
+      if (!resultBox.value) {
+        statusMsg.style.color = '#dc2626';
+        statusMsg.textContent = 'Nothing in Result to move.';
+        return;
+      }
+
+      originalBox.value = resultBox.value;
+      resultBox.value = '';
+      refreshAllCounters();
+
+      statusMsg.style.color = '#2563eb';
+      statusMsg.textContent = 'Moved Result to Original.';
+      document.getElementById('findInput').focus();
+    });
+
+    document.getElementById('clearBtn').addEventListener('click', () => {
+      originalBox.value = '';
+      resultBox.value = '';
+      document.getElementById('findInput').value = '';
+      document.getElementById('replaceInput').value = '';
+      document.getElementById('statusMsg').textContent = '';
+      refreshAllCounters();
+      originalBox.focus();
+    });
+
+    document.getElementById('copyBtn').addEventListener('click', async () => {
+      const copyBtn = document.getElementById('copyBtn');
+
+      if (!resultBox.value) return;
+
+      try {
+        await navigator.clipboard.writeText(resultBox.value);
+      } catch {
+        resultBox.select();
+        document.execCommand('copy');
+      }
+
+      copyBtn.textContent = 'Copied!';
+      copyBtn.classList.add('copied');
+      setTimeout(() => {
+        copyBtn.textContent = 'Copy';
+        copyBtn.classList.remove('copied');
+      }, 1500);
+    });
+  </script>
+
+</body>
+</html>
