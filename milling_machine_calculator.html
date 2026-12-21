@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CNC Milling Calculator</title>
+    
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Load Google Fonts (Roboto Mono for industrial feel) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@300;400;500;700&display=swap" rel="stylesheet">
+    
+    <!-- Load FontAwesome for icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <style>
+        body {
+            font-family: 'Roboto Mono', monospace;
+            background-color: #0f172a; /* Slate 900 */
+            color: #e2e8f0; /* Slate 200 */
+        }
+        
+        .calculated-field {
+            animation: highlight 2s ease-out;
+            border-color: #f97316 !important; /* Orange 500 */
+            color: #f97316 !important;
+            box-shadow: 0 0 10px rgba(249, 115, 22, 0.3);
+        }
+
+        @keyframes highlight {
+            0% { background-color: rgba(249, 115, 22, 0.2); }
+            100% { background-color: transparent; }
+        }
+
+        /* Custom scrollbar for results pane */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #1e293b;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #475569;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #f97316;
+        }
+    </style>
+</head>
+<body class="min-h-screen p-4 md:p-8 flex flex-col items-center justify-center">
+
+    <div class="max-w-6xl w-full flex flex-col space-y-6">
+        
+        <!-- Header -->
+        <header class="flex items-center space-x-4 border-b border-slate-700 pb-4">
+            <div class="w-12 h-12 bg-orange-500 rounded-lg flex items-center justify-center text-slate-900 text-2xl shadow-[0_0_15px_rgba(249,115,22,0.4)]">
+                <i class="fa-solid fa-gear fa-spin-pulse"></i>
+            </div>
+            <div>
+                <h1 class="text-3xl font-bold text-white tracking-wider">CNC<span class="text-orange-500">CALC</span></h1>
+                <p class="text-sm text-slate-400">Intelligent Milling Parameters Solver</p>
+            </div>
+        </header>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+            
+            <!-- Left Column: Input Form -->
+            <div class="bg-slate-800 rounded-xl p-6 shadow-xl border border-slate-700 relative overflow-hidden">
+                <div class="absolute top-0 right-0 w-32 h-32 bg-orange-500/5 rounded-bl-full -z-10"></div>
+                
+                <h2 class="text-xl font-semibold mb-6 flex items-center text-slate-200">
+                    <i class="fa-solid fa-sliders mr-3 text-orange-500"></i> Parameters
+                </h2>
+
+                <form id="calc-form" class="space-y-5">
+                    
+                    <!-- Material and Operation Group -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-slate-900/50 p-4 rounded-lg border border-slate-700/50">
+                        <div>
+                            <label class="block text-xs text-slate-400 mb-1">Material</label>
+                            <select id="material" class="w-full bg-slate-700 text-white border border-slate-600 rounded p-2.5 focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-colors">
+                                <option value="Aluminum">Aluminum</option>
+                                <option value="Wood">Wood</option>
+                                <option value="Carbon Steel">Carbon Steel</option>
+                                <option value="Custom">Custom (Manual)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs text-slate-400 mb-1">Operation</label>
+                            <select id="operation" class="w-full bg-slate-700 text-white border border-slate-600 rounded p-2.5 focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-colors">
+                                <option value="Surfacing">Surfacing</option>
+                                <option value="Pocketing">Pocketing</option>
+                                <option value="Engraving">Engraving</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- Custom Vc and fz (Hidden by default) -->
+                    <div id="custom-fields" class="hidden grid-cols-1 sm:grid-cols-2 gap-4 bg-orange-900/20 p-4 rounded-lg border border-orange-500/30">
+                        <div>
+                            <label class="block text-xs text-orange-400 mb-1">Custom Cutting Speed (Vc)</label>
+                            <div class="relative">
+                                <input type="number" step="any" id="custom-vc" placeholder="0" class="w-full bg-slate-700 text-white border border-slate-600 rounded p-2.5 pr-16 focus:outline-none focus:border-orange-500 transition-colors">
+                                <span class="absolute right-3 top-2.5 text-xs text-slate-400">m/min</span>
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-xs text-orange-400 mb-1">Custom Chip Load (fz)</label>
+                            <div class="relative">
+                                <input type="number" step="any" id="custom-fz" placeholder="0" class="w-full bg-slate-700 text-white border border-slate-600 rounded p-2.5 pr-20 focus:outline-none focus:border-orange-500 transition-colors">
+                                <span class="absolute right-3 top-2.5 text-xs text-slate-400">mm/tooth</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Physical Parameters Group -->
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                        
+                        <!-- Tool Diameter -->
+                        <div>
+                            <label class="block text-xs text-slate-400 mb-1">Tool Diameter (D)</label>
+                            <div class="relative">
+                                <i class="fa-solid fa-circle-notch absolute left-3 top-3 text-slate-500 text-sm"></i>
+                                <input type="number" step="any" id="tool-dia" placeholder="e.g. 6.0" class="calc-input w-full bg-slate-700 text-white border border-slate-600 rounded p-2.5 pl-9 pr-12 focus:outline-none focus:border-orange-500 transition-all font-bold">
+                                <span class="absolute right-3 top-3 text-xs text-slate-400">mm</span>
+                            </div>
+                        </div>
+
+                        <!-- Spindle RPM -->
+                        <div>
+                            <label class="block text-xs text-slate-400 mb-1">Spindle Speed (N)</label>
+                            <div class="relative">
+                                <i class="fa-solid fa-rotate-right absolute left-3 top-3 text-slate-500 text-sm"></i>
+                                <input type="number" step="any" id="spindle-rpm" placeholder="e.g. 10000" class="calc-input w-full bg-slate-700 text-white border border-slate-600 rounded p-2.5 pl-9 pr-14 focus:outline-none focus:border-orange-500 transition-all font-bold">
+                                <span class="absolute right-3 top-3 text-xs text-slate-400">RPM</span>
+                            </div>
+                        </div>
+
+                        <!-- Flutes -->
+                        <div>
+                            <label class="block text-xs text-slate-400 mb-1">Flutes (Z)</label>
+                            <div class="relative">
+                                <i class="fa-solid fa-fan absolute left-3 top-3 text-slate-500 text-sm"></i>
+                                <input type="number" step="1" id="flutes" placeholder="e.g. 2" class="calc-input w-full bg-slate-700 text-white border border-slate-600 rounded p-2.5 pl-9 pr-12 focus:outline-none focus:border-orange-500 transition-all font-bold">
+                                <span class="absolute right-3 top-3 text-xs text-slate-400">#</span>
+                            </div>
+                        </div>
+
+                        <!-- Feed Rate -->
+                        <div>
+                            <label class="block text-xs text-slate-400 mb-1">Feed Rate (Vf)</label>
+                            <div class="relative">
+                                <i class="fa-solid fa-forward absolute left-3 top-3 text-slate-500 text-sm"></i>
+                                <input type="number" step="any" id="feed-rate" placeholder="e.g. 1500" class="calc-input w-full bg-slate-700 text-white border border-slate-600 rounded p-2.5 pl-9 pr-16 focus:outline-none focus:border-orange-500 transition-all font-bold">
+                                <span class="absolute right-3 top-3 text-xs text-slate-400">mm/min</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Actions -->
+                    <div class="flex space-x-3 pt-4 border-t border-slate-700 mt-2">
+                        <button type="button" onclick="calculateMissing()" class="flex-1 bg-orange-600 hover:bg-orange-500 text-white font-bold py-3 px-4 rounded transition-all shadow-[0_0_10px_rgba(234,88,12,0.3)] hover:shadow-[0_0_20px_rgba(234,88,12,0.6)] flex justify-center items-center">
+                            <i class="fa-solid fa-calculator mr-2"></i> Solve Missing
+                        </button>
+                        <button type="button" onclick="clearForm()" class="bg-slate-700 hover:bg-slate-600 text-white py-3 px-4 rounded transition-colors tooltip relative group">
+                            <i class="fa-solid fa-rotate-left"></i>
+                        </button>
+                    </div>
+                </form>
+            </div>
+
+            <!-- Right Column: Results & Logic pane -->
+            <div class="bg-slate-900 border border-slate-700 rounded-xl p-6 shadow-inner flex flex-col h-full">
+                <h2 class="text-xl font-semibold mb-4 flex items-center text-slate-200">
+                    <i class="fa-solid fa-terminal mr-3 text-green-500"></i> Execution Log
+                </h2>
+                
+                <!-- Terminal / Results View -->
+                <div class="flex-1 bg-black rounded-lg border border-slate-800 p-4 font-mono text-sm overflow-y-auto h-64 md:h-auto" id="results-terminal">
+                    <div class="text-slate-500">System Ready.</div>
+                    <div class="text-slate-500">Leave unknown fields blank and click "Solve Missing".</div>
+                </div>
+
+                <!-- Reference Constants display -->
+                <div class="mt-4 bg-slate-800/50 p-4 rounded-lg border border-slate-700 text-xs text-slate-400 flex justify-between items-center">
+                    <div>
+                        <span class="block mb-1 text-slate-300">Active Constants:</span>
+                        <span id="active-vc">Vc = -- m/min</span><br>
+                        <span id="active-fz">fz = -- mm/tooth</span>
+                    </div>
+                    <i class="fa-solid fa-database text-2xl text-slate-600 opacity-50"></i>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        // Data Dictionary for Cutting Speeds (Vc in m/min) and Chip Loads (fz in mm/tooth)
+        const machiningData = {
+            'Aluminum': {
+                'Surfacing': { vc: 250, fz: 0.10 },
+                'Pocketing': { vc: 200, fz: 0.08 },
+                'Engraving': { vc: 150, fz: 0.03 }
+            },
+            'Wood': {
+                'Surfacing': { vc: 400, fz: 0.15 },
+                'Pocketing': { vc: 350, fz: 0.12 },
+                'Engraving': { vc: 300, fz: 0.05 }
+            },
+            'Carbon Steel': {
+                'Surfacing': { vc: 150, fz: 0.08 },
+                'Pocketing': { vc: 120, fz: 0.05 },
+                'Engraving': { vc: 100, fz: 0.02 }
+            }
+        };
+
+        // UI Elements
+        const matSelect = document.getElementById('material');
+        const opSelect = document.getElementById('operation');
+        const customFields = document.getElementById('custom-fields');
+        const customVcInput = document.getElementById('custom-vc');
+        const customFzInput = document.getElementById('custom-fz');
+        const terminal = document.getElementById('results-terminal');
+        const activeVcDisplay = document.getElementById('active-vc');
+        const activeFzDisplay = document.getElementById('active-fz');
+
+        // Toggle custom fields visibility based on material selection
+        matSelect.addEventListener('change', () => {
+            if (matSelect.value === 'Custom') {
+                customFields.classList.remove('hidden');
+                customFields.classList.add('grid');
+            } else {
+                customFields.classList.add('hidden');
+                customFields.classList.remove('grid');
+            }
+            updateConstantsDisplay();
+        });
+        
+        opSelect.addEventListener('change', updateConstantsDisplay);
+        customVcInput.addEventListener('input', updateConstantsDisplay);
+        customFzInput.addEventListener('input', updateConstantsDisplay);
+
+        // Helper: Write to terminal
+        function logToTerminal(message, type = 'info') {
+            const line = document.createElement('div');
+            const time = new Date().toLocaleTimeString([], { hour12: false });
+            let color = 'text-slate-300';
+            let prefix = '>';
+            
+            if (type === 'success') { color = 'text-green-400'; prefix = '✓'; }
+            if (type === 'error') { color = 'text-red-400'; prefix = '✗'; }
+            if (type === 'warn') { color = 'text-yellow-400'; prefix = '!'; }
+            if (type === 'calc') { color = 'text-orange-400'; prefix = '⚡'; }
+
+            line.className = `${color} mb-1`;
+            line.innerHTML = `<span class="text-slate-600 mr-2">[${time}]</span> <span class="mr-1">${prefix}</span> ${message}`;
+            terminal.appendChild(line);
+            terminal.scrollTop = terminal.scrollHeight;
+        }
+
+        // Helper: Clear terminal
+        function clearTerminal() {
+            terminal.innerHTML = '';
+        }
+
+        // Helper: Get numeric value or null if empty
+        function getVal(id) {
+            const val = document.getElementById(id).value;
+            if (val.trim() === '') return null;
+            const num = parseFloat(val);
+            return isNaN(num) ? null : num;
+        }
+
+        // Helper: Set input value and animate
+        function setVal(id, value, format = 2) {
+            const input = document.getElementById(id);
+            // Format number based on need (round RPM/Feed to 0 decimals, Dia to 2)
+            input.value = Number(value).toFixed(format).replace(/\.00$/, '');
+            
+            // Trigger animation
+            input.classList.remove('calculated-field');
+            void input.offsetWidth; // Trigger reflow to restart animation
+            input.classList.add('calculated-field');
+        }
+
+        // Helper: Remove highlight classes
+        function clearHighlights() {
+            document.querySelectorAll('.calc-input').forEach(el => {
+                el.classList.remove('calculated-field');
+            });
+        }
+
+        function updateConstantsDisplay() {
+            const mat = matSelect.value;
+            const op = opSelect.value;
+            let vc = 0;
+            let fz = 0;
+
+            if (mat === 'Custom') {
+                vc = parseFloat(customVcInput.value) || 0;
+                fz = parseFloat(customFzInput.value) || 0;
+            } else {
+                vc = machiningData[mat][op].vc;
+                fz = machiningData[mat][op].fz;
+            }
+
+            activeVcDisplay.innerHTML = `Vc = <span class="text-orange-400 font-bold">${vc > 0 ? vc : '--'}</span> m/min`;
+            activeFzDisplay.innerHTML = `fz = <span class="text-orange-400 font-bold">${fz > 0 ? fz : '--'}</span> mm/tooth`;
+            return { vc, fz };
+        }
+
+        function clearForm() {
+            document.getElementById('calc-form').reset();
+            clearHighlights();
+            matSelect.dispatchEvent(new Event('change')); // trigger reset of display
+            clearTerminal();
+            logToTerminal('Form cleared. System Ready.', 'info');
+        }
+
+        function calculateMissing() {
+            clearHighlights();
+            logToTerminal('--- Executing Solver ---', 'info');
+            
+            const mat = matSelect.value;
+            const op = opSelect.value;
+            let { vc, fz } = updateConstantsDisplay();
+
+            // Validation for Custom
+            if (mat === 'Custom' && (vc === 0 || fz === 0)) {
+                logToTerminal('Custom Vc and fz must be defined.', 'error');
+                return;
+            }
+
+            logToTerminal(`Material: ${mat}, Operation: ${op}`);
+            logToTerminal(`Using Constants: Vc=${vc} m/min, fz=${fz} mm/tooth`);
+
+            let D = getVal('tool-dia');
+            let N = getVal('spindle-rpm');
+            let Z = getVal('flutes');
+            let Vf = getVal('feed-rate');
+
+            let calculatedAnything = false;
+
+            // Step 1: RPM (N) and Diameter (D) relationships
+            // Formula: Vc = (PI * D * N) / 1000  =>  N = (1000 * Vc) / (PI * D)  =>  D = (1000 * Vc) / (PI * N)
+            if (N === null && D !== null) {
+                N = (1000 * vc) / (Math.PI * D);
+                setVal('spindle-rpm', N, 0); // 0 decimal places for RPM
+                logToTerminal(`Calculated RPM: (1000 × ${vc}) / (π × ${D}) = ${N.toFixed(0)}`, 'calc');
+                calculatedAnything = true;
+            } else if (D === null && N !== null) {
+                D = (1000 * vc) / (Math.PI * N);
+                setVal('tool-dia', D, 2);
+                logToTerminal(`Calculated Tool Dia: (1000 × ${vc}) / (π × ${N.toFixed(0)}) = ${D.toFixed(2)}`, 'calc');
+                calculatedAnything = true;
+            }
+
+            // Error check: We need at least D or N to proceed with full calculations normally
+            if (N === null && D === null) {
+                logToTerminal('Cannot calculate RPM or Dia. Need at least Tool Dia OR Spindle RPM.', 'warn');
+            }
+
+            // Step 2: Feed Rate (Vf) and Flutes (Z) relationships
+            // Formula: Vf = N * Z * fz
+            if (N !== null) {
+                if (Vf === null && Z !== null) {
+                    Vf = N * Z * fz;
+                    setVal('feed-rate', Vf, 0);
+                    logToTerminal(`Calculated Feed Rate: ${N.toFixed(0)} × ${Z} × ${fz} = ${Vf.toFixed(0)}`, 'calc');
+                    calculatedAnything = true;
+                } else if (Z === null && Vf !== null) {
+                    Z = Math.round(Vf / (N * fz));
+                    if (Z < 1) Z = 1; // Can't have < 1 flute realistically
+                    setVal('flutes', Z, 0);
+                    logToTerminal(`Calculated Flutes: ${Vf} / (${N.toFixed(0)} × ${fz}) ≈ ${Z}`, 'calc');
+                    calculatedAnything = true;
+                } else if (Vf === null && Z === null) {
+                   logToTerminal('Cannot calculate Feed/Flutes. Provide at least Flutes OR Feed Rate.', 'warn');
+                }
+            }
+            
+            if (!calculatedAnything) {
+                // Check if all fields are full
+                if (D !== null && N !== null && Z !== null && Vf !== null) {
+                    logToTerminal('All blanks are filled. Nothing to solve.', 'info');
+                    // Verify the math optionally
+                    const expectedVf = N * Z * fz;
+                    logToTerminal(`Theoretical Feed Rate would be: ${expectedVf.toFixed(0)} mm/min.`, 'info');
+                } else {
+                    logToTerminal('Insufficient parameters to solve remaining blanks.', 'error');
+                }
+            } else {
+                logToTerminal('Solve sequence complete.', 'success');
+            }
+        }
+
+        // Initialize display on load
+        window.addEventListener('DOMContentLoaded', () => {
+            updateConstantsDisplay();
+        });
+    </script>
+</body>
+</html>
