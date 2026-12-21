@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CNC Arc & Circle Coordinate Generator</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8fafc;
+        }
+        /* Custom scrollbar for the output code area */
+        textarea::-webkit-scrollbar {
+            width: 8px;
+        }
+        textarea::-webkit-scrollbar-track {
+            background: #f1f5f9;
+            border-radius: 4px;
+        }
+        textarea::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+        textarea::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+    </style>
+</head>
+<body class="min-h-screen p-4 md:p-8 flex items-center justify-center">
+
+    <div class="max-w-7xl w-full bg-white rounded-2xl shadow-xl border border-gray-100 overflow-hidden flex flex-col lg:flex-row">
+        
+        <!-- Left Panel: Form Inputs -->
+        <div class="w-full lg:w-5/12 p-6 md:p-8 bg-white border-b lg:border-b-0 lg:border-r border-gray-100 overflow-y-auto max-h-[90vh]">
+            <div class="mb-6">
+                <h1 class="text-2xl font-bold text-slate-800">CNC Arc & Circle Generator</h1>
+                <p class="text-sm text-slate-500 mt-1">Generate incremental G-code steps (1 axis per line) with CW/CCW support.</p>
+            </div>
+
+            <!-- Error Message Box -->
+            <div id="errorBox" class="hidden mb-6 p-4 bg-red-50 border border-red-200 text-red-600 rounded-lg text-sm font-medium"></div>
+
+            <form id="cncForm" class="space-y-4" onsubmit="event.preventDefault(); generatePath();">
+                
+                <!-- Direction Toggle -->
+                <div>
+                    <label class="block text-sm font-semibold text-slate-700 mb-2">Milling Direction</label>
+                    <div class="grid grid-cols-2 gap-3">
+                        <label class="flex items-center justify-center p-3 border border-slate-300 rounded-xl cursor-pointer hover:bg-slate-50 transition-colors has-[:checked]:border-emerald-600 has-[:checked]:bg-emerald-50/50 has-[:checked]:text-emerald-700">
+                            <input type="radio" name="direction" value="CCW" class="hidden" checked onchange="generatePath()">
+                            <span class="text-sm font-semibold flex items-center gap-2">
+                                🔄 Counter-CW (CCW)
+                            </span>
+                        </label>
+                        <label class="flex items-center justify-center p-3 border border-slate-300 rounded-xl cursor-pointer hover:bg-slate-50 transition-colors has-[:checked]:border-emerald-600 has-[:checked]:bg-emerald-50/50 has-[:checked]:text-emerald-700">
+                            <input type="radio" name="direction" value="CW" class="hidden" onchange="generatePath()">
+                            <span class="text-sm font-semibold flex items-center gap-2">
+                                🔃 Clockwise (CW)
+                            </span>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Dimensions -->
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label for="diameter" class="block text-sm font-semibold text-slate-700 mb-1">Diameter (mm)</label>
+                        <input type="number" id="diameter" class="w-full rounded-lg border-slate-300 border p-2.5 text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500" value="50.0" step="0.01" min="0.01" required oninput="generatePath()">
+                    </div>
+                    <div>
+                        <label for="resolution" class="block text-sm font-semibold text-slate-700 mb-1">Resolution (°/step)</label>
+                        <input type="number" id="resolution" class="w-full rounded-lg border-slate-300 border p-2.5 text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500" value="5" step="0.1" min="0.1" max="90" required oninput="generatePath()">
+                    </div>
+                </div>
+
+                <!-- Angles -->
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label for="startAngle" class="block text-sm font-semibold text-slate-700 mb-1">Start Angle (°)</label>
+                        <input type="number" id="startAngle" class="w-full rounded-lg border-slate-300 border p-2.5 text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500" value="0" step="0.1" required oninput="generatePath()">
+                    </div>
+                    <div>
+                        <label for="sweepAngle" class="block text-sm font-semibold text-slate-700 mb-1">Sweep Angle (°)</label>
+                        <input type="number" id="sweepAngle" class="w-full rounded-lg border-slate-300 border p-2.5 text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500" value="360" step="0.1" min="0.1" max="360" required oninput="generatePath()">
+                    </div>
+                </div>
+
+                <!-- Z Moves -->
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label for="zPlunge" class="block text-sm font-semibold text-slate-700 mb-1">Z Plunge (inc)</label>
+                        <input type="number" id="zPlunge" class="w-full rounded-lg border-slate-300 border p-2.5 text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500" value="-0.5" step="0.01" required oninput="generatePath()">
+                    </div>
+                    <div>
+                        <label for="zRetract" class="block text-sm font-semibold text-slate-700 mb-1">Z Retract (inc)</label>
+                        <input type="number" id="zRetract" class="w-full rounded-lg border-slate-300 border p-2.5 text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500" value="5.0" step="0.01" required oninput="generatePath()">
+                    </div>
+                </div>
+
+                <!-- Generate Action Button -->
+                <button type="submit" class="w-full mt-2 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-3 px-4 rounded-xl shadow-sm transition-all duration-200">
+                    Recalculate Steps
+                </button>
+            </form>
+        </div>
+
+        <!-- Right Panel: Visual Canvas & Code Output -->
+        <div class="w-full lg:w-7/12 p-6 md:p-8 bg-slate-50 flex flex-col space-y-6">
+            
+            <!-- Path Preview Canvas -->
+            <div>
+                <div class="flex justify-between items-center mb-2">
+                    <h2 class="text-sm font-semibold text-slate-700">Visual Path Preview (Top-Down)</h2>
+                    <span id="dirBadge" class="text-xs px-2.5 py-1 rounded-full font-bold bg-emerald-100 text-emerald-800">CCW Direction</span>
+                </div>
+                <div class="w-full h-64 bg-slate-900 rounded-xl overflow-hidden relative shadow-inner">
+                    <canvas id="previewCanvas" class="w-full h-full block"></canvas>
+                </div>
+            </div>
+
+            <!-- Output Container -->
+            <div class="flex-grow flex flex-col">
+                <div class="flex justify-between items-center mb-3">
+                    <div>
+                        <h2 class="text-lg font-semibold text-slate-800">Incremental Code Output</h2>
+                        <p class="text-xs text-slate-500" id="stats">Ready.</p>
+                    </div>
+                    <button id="copyBtn" onclick="copyToClipboard()" class="flex items-center space-x-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 px-3 py-1.5 rounded-lg hover:bg-slate-100 transition-colors shadow-sm">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                        </svg>
+                        <span>Copy Code</span>
+                    </button>
+                </div>
+                
+                <textarea id="output" readonly class="w-full flex-grow min-h-[220px] p-4 bg-white border border-slate-300 rounded-xl text-slate-800 font-mono text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 resize-none shadow-inner whitespace-pre-wrap" placeholder="Incremental coordinates will appear here..."></textarea>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // System state tracking absolute coordinates (internally tracked to eliminate drift)
+        let currentX = 0;
+        let currentY = 0;
+        let currentZ = 0;
+        let outputLines = [];
+        let previewPoints = [];
+
+        function showError(message) {
+            const errorBox = document.getElementById('errorBox');
+            errorBox.innerText = message;
+            errorBox.classList.remove('hidden');
+        }
+
+        /**
+         * Incremental move tracking handler.
+         * Enforces exact 2 decimal precision on targets and outputs non-zero dx/dy/dz steps on separate lines.
+         */
+        function moveTo(targetX, targetY, targetZ) {
+            // Round absolute targets to exactly 2 decimal places
+            let tx = Math.round(targetX * 100) / 100;
+            let ty = Math.round(targetY * 100) / 100;
+            let tz = Math.round(targetZ * 100) / 100;
+
+            // Calculate precise step increment
+            let dx = Math.round((tx - currentX) * 100) / 100;
+            let dy = Math.round((ty - currentY) * 100) / 100;
+            let dz = Math.round((tz - currentZ) * 100) / 100;
+
+            // Push each axis increment to its own line
+            if (dx !== 0) outputLines.push(`x${dx.toFixed(2)}`);
+            if (dy !== 0) outputLines.push(`y${dy.toFixed(2)}`);
+            if (dz !== 0) outputLines.push(`z${dz.toFixed(2)}`);
+
+            // Store preview points
+            previewPoints.push({ x: tx, y: ty, z: tz });
+
+            // Update internal state tracker
+            currentX = tx;
+            currentY = ty;
+            currentZ = tz;
+        }
+
+        function generatePath() {
+            // Reset state
+            currentX = 0;
+            currentY = 0;
+            currentZ = 0;
+            outputLines = [];
+            previewPoints = [];
+            document.getElementById('errorBox').classList.add('hidden');
+
+            // Read Inputs
+            const dia = parseFloat(document.getElementById('diameter').value);
+            const res = parseFloat(document.getElementById('resolution').value);
+            const startAngle = parseFloat(document.getElementById('startAngle').value);
+            const sweepAngle = parseFloat(document.getElementById('sweepAngle').value);
+            const zPlunge = parseFloat(document.getElementById('zPlunge').value);
+            const zRetract = parseFloat(document.getElementById('zRetract').value);
+            
+            const isCW = document.querySelector('input[name="direction"]:checked').value === 'CW';
+            const dirBadge = document.getElementById('dirBadge');
+            
+            if (isCW) {
+                dirBadge.innerText = 'CW (Clockwise)';
+                dirBadge.className = 'text-xs px-2.5 py-1 rounded-full font-bold bg-amber-100 text-amber-800';
+            } else {
+                dirBadge.innerText = 'CCW (Counter-Clockwise)';
+                dirBadge.className = 'text-xs px-2.5 py-1 rounded-full font-bold bg-emerald-100 text-emerald-800';
+            }
+
+            // Input Validation
+            if (isNaN(dia) || isNaN(res) || isNaN(startAngle) || isNaN(sweepAngle) || isNaN(zPlunge) || isNaN(zRetract)) {
+                return showError("Please enter valid numerical values into all fields.");
+            }
+            if (dia <= 0 || res <= 0 || sweepAngle <= 0) {
+                return showError("Diameter, Resolution, and Sweep Angle must all be positive numbers.");
+            }
+
+            const radius = dia / 2;
+            const directionMultiplier = isCW ? -1 : 1;
+            const endAngle = startAngle + (sweepAngle * directionMultiplier);
+
+            // Step 1: Rapid to Arc Start Point
+            let startRad = startAngle * Math.PI / 180;
+            let startX = radius * Math.cos(startRad);
+            let startY = radius * Math.sin(startRad);
+            moveTo(startX, startY, currentZ);
+
+            // Step 2: Plunge Z
+            moveTo(currentX, currentY, currentZ + zPlunge);
+
+            // Step 3: Interpolate Arc / Circle
+            let totalSteps = Math.floor(sweepAngle / res);
+
+            for (let i = 1; i <= totalSteps; i++) {
+                let currentTheta = startAngle + (i * res * directionMultiplier);
+                let rad = currentTheta * Math.PI / 180;
+                moveTo(radius * Math.cos(rad), radius * Math.sin(rad), currentZ);
+            }
+
+            // Exact sweep angle target snap
+            if (sweepAngle % res !== 0) {
+                let endRad = endAngle * Math.PI / 180;
+                moveTo(radius * Math.cos(endRad), radius * Math.sin(endRad), currentZ);
+            }
+
+            // Step 4: Retract Z
+            moveTo(currentX, currentY, currentZ + zRetract);
+
+            // Output Results
+            document.getElementById('output').value = outputLines.join('\n');
+            document.getElementById('stats').innerText = `${outputLines.length.toLocaleString()} total incremental instructions generated.`;
+
+            // Draw Real-time Canvas Preview
+            drawPreview(dia, isCW);
+        }
+
+        function drawPreview(dia, isCW) {
+            const canvas = document.getElementById('previewCanvas');
+            const ctx = canvas.getContext('2d');
+            
+            // Handle DPI sizing
+            const rect = canvas.getBoundingClientRect();
+            canvas.width = rect.width * window.devicePixelRatio;
+            canvas.height = rect.height * window.devicePixelRatio;
+            ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+
+            const width = rect.width;
+            const height = rect.height;
+            const centerX = width / 2;
+            const centerY = height / 2;
+
+            ctx.clearRect(0, 0, width, height);
+
+            // Draw Axis Center Grid
+            ctx.strokeStyle = '#334155';
+            ctx.lineWidth = 1;
+            ctx.setLineDash([4, 4]);
+            ctx.beginPath();
+            ctx.moveTo(0, centerY); ctx.lineTo(width, centerY);
+            ctx.moveTo(centerX, 0); ctx.lineTo(centerX, height);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            if (previewPoints.length < 2) return;
+
+            // Scale to fit canvas neatly
+            const maxVal = (dia / 2) * 1.4;
+            const scale = (Math.min(width, height) / 2) / maxVal;
+
+            // Draw Toolpath
+            ctx.strokeStyle = isCW ? '#f59e0b' : '#10b981';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+
+            previewPoints.forEach((pt, idx) => {
+                // Invert Y for HTML canvas standard
+                let cx = centerX + (pt.x * scale);
+                let cy = centerY - (pt.y * scale);
+                if (idx === 0) ctx.moveTo(cx, cy);
+                else ctx.lineTo(cx, cy);
+            });
+            ctx.stroke();
+
+            // Draw Start Point (Green Dot)
+            let pStart = previewPoints[0];
+            ctx.fillStyle = '#22c55e';
+            ctx.beginPath();
+            ctx.arc(centerX + (pStart.x * scale), centerY - (pStart.y * scale), 5, 0, 2 * Math.PI);
+            ctx.fill();
+
+            // Draw Direction Arrow at midpoint
+            if (previewPoints.length > 3) {
+                let midIdx = Math.floor(previewPoints.length / 2);
+                let p1 = previewPoints[midIdx];
+                let p2 = previewPoints[midIdx + 1];
+
+                let x1 = centerX + (p1.x * scale);
+                let y1 = centerY - (p1.y * scale);
+                let x2 = centerX + (p2.x * scale);
+                let y2 = centerY - (p2.y * scale);
+
+                let angle = Math.atan2(y2 - y1, x2 - x1);
+                
+                ctx.save();
+                ctx.translate(x1, y1);
+                ctx.rotate(angle);
+                ctx.fillStyle = isCW ? '#f59e0b' : '#10b981';
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                ctx.lineTo(-10, -6);
+                ctx.lineTo(-10, 6);
+                ctx.closePath();
+                ctx.fill();
+                ctx.restore();
+            }
+        }
+
+        function copyToClipboard() {
+            const outputArea = document.getElementById('output');
+            if (outputArea.value.trim() === '') return; 
+
+            outputArea.select();
+            outputArea.setSelectionRange(0, 9999999); 
+
+            try {
+                document.execCommand("copy");
+                const btn = document.getElementById('copyBtn');
+                const originalHtml = btn.innerHTML;
+                
+                btn.innerHTML = `
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+                    </svg>
+                    <span class="text-emerald-600">Copied!</span>
+                `;
+                setTimeout(() => { btn.innerHTML = originalHtml; }, 2000);
+            } catch (err) {
+                alert("Failed to copy. Please manually select and copy.");
+            }
+            window.getSelection().removeAllRanges();
+        }
+
+        // Initialize state on load & handle resize
+        window.onload = function() {
+            generatePath();
+        };
+        window.onresize = function() {
+            generatePath();
+        };
+    </script>
+</body>
+</html>
