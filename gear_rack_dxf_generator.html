@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gear Rack Profile Generator</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+        }
+        /* Custom scrollbar for a polished look */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9; 
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1; 
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8; 
+        }
+    </style>
+</head>
+<body class="bg-slate-100 text-slate-800 h-screen flex flex-col md:flex-row overflow-hidden">
+
+    <!-- Sidebar / Control Panel -->
+    <aside class="w-full md:w-80 bg-white border-r border-slate-200 shadow-lg flex flex-col flex-shrink-0 z-10 h-auto md:h-full overflow-y-auto">
+        <div class="p-6 border-b border-slate-100">
+            <h1 class="text-2xl font-bold text-slate-900 tracking-tight">Rack Generator</h1>
+            <p class="text-sm text-slate-500 mt-1">Design & export gear rack DXF</p>
+        </div>
+
+        <div class="p-6 space-y-5 flex-1">
+            <!-- Module Input -->
+            <div>
+                <label for="module" class="block text-sm font-semibold text-slate-700 mb-1">Module (m)</label>
+                <div class="relative">
+                    <input type="number" id="module" value="2" step="0.1" min="0.1" 
+                        class="w-full px-4 py-2 bg-slate-50 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors outline-none text-slate-700">
+                </div>
+            </div>
+
+            <!-- Target Length Input -->
+            <div>
+                <label for="targetLength" class="block text-sm font-semibold text-slate-700 mb-1">Target Length (L) mm</label>
+                <div class="relative">
+                    <input type="number" id="targetLength" value="100" step="1" min="1" 
+                        class="w-full px-4 py-2 bg-slate-50 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors outline-none text-slate-700">
+                </div>
+            </div>
+
+            <!-- Pressure Angle Input -->
+            <div>
+                <label for="pressureAngle" class="block text-sm font-semibold text-slate-700 mb-1">Pressure Angle (&alpha;&deg;)</label>
+                <div class="relative">
+                    <input type="number" id="pressureAngle" value="20" step="1" min="0" max="45" 
+                        class="w-full px-4 py-2 bg-slate-50 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors outline-none text-slate-700">
+                </div>
+            </div>
+
+            <!-- Flank Subdivision Step Input -->
+            <div>
+                <label for="flankStep" class="block text-sm font-semibold text-slate-700 mb-1">Flank Subdiv. Step (mm)</label>
+                <div class="relative">
+                    <input type="number" id="flankStep" value="0.2" step="0.05" min="0.01" 
+                        class="w-full px-4 py-2 bg-slate-50 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors outline-none text-slate-700">
+                </div>
+                <p class="text-xs text-slate-500 mt-1 leading-snug">Subdivides diagonals into smaller segments to fix "square teeth" parse errors.</p>
+            </div>
+
+            <!-- Backing Height Input -->
+            <div>
+                <label for="backingHeight" class="block text-sm font-semibold text-slate-700 mb-1">Backing Height (mm)</label>
+                <div class="relative">
+                    <input type="number" id="backingHeight" value="10" step="1" min="0" 
+                        class="w-full px-4 py-2 bg-slate-50 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors outline-none text-slate-700">
+                </div>
+            </div>
+
+            <!-- Info Panel -->
+            <div class="bg-blue-50 rounded-lg p-4 text-sm text-blue-900 border border-blue-100">
+                <div class="flex justify-between mb-1">
+                    <span class="font-medium">Teeth Count (N):</span>
+                    <span id="infoTeethCount" class="font-bold">--</span>
+                </div>
+                <div class="flex justify-between mb-1">
+                    <span class="font-medium">Actual Length:</span>
+                    <span id="infoActualLength" class="font-bold">-- mm</span>
+                </div>
+                <div class="flex justify-between mb-1">
+                    <span class="font-medium">Total Points:</span>
+                    <span id="infoTotalPoints" class="font-bold">--</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="font-medium">Pitch (p):</span>
+                    <span id="infoPitch" class="font-bold">-- mm</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="p-6 border-t border-slate-100 bg-slate-50">
+            <button id="downloadBtn" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-4 rounded-lg shadow transition-colors flex items-center justify-center gap-2">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                    <path fill-rule="evenodd" d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm3.293-7.707a1 1 0 011.414 0L9 10.586V3a1 1 0 112 0v7.586l1.293-1.293a1 1 0 111.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414z" clip-rule="evenodd" />
+                </svg>
+                Download DXF
+            </button>
+        </div>
+    </aside>
+
+    <!-- Main Content / Canvas Preview -->
+    <main class="flex-1 flex flex-col p-4 md:p-8 bg-slate-100 h-full overflow-hidden">
+        <div class="mb-4 flex items-center justify-between">
+            <h2 class="text-xl font-semibold text-slate-800">Profile Preview</h2>
+            <div class="text-sm text-slate-500 bg-white px-3 py-1 rounded-full shadow-sm border border-slate-200">
+                CAD Preview (Auto-Scaled)
+            </div>
+        </div>
+        
+        <div class="flex-1 bg-white rounded-xl shadow-sm border border-slate-300 relative overflow-hidden flex items-center justify-center" id="canvasContainer">
+            <!-- Grid Background Overlay -->
+            <div class="absolute inset-0 pointer-events-none" style="background-image: radial-gradient(#cbd5e1 1px, transparent 1px); background-size: 20px 20px; opacity: 0.5;"></div>
+            
+            <canvas id="previewCanvas" class="block w-full h-full relative z-10"></canvas>
+        </div>
+    </main>
+
+    <script>
+        // DOM Elements
+        const inputs = {
+            module: document.getElementById('module'),
+            targetLength: document.getElementById('targetLength'),
+            pressureAngle: document.getElementById('pressureAngle'),
+            flankStep: document.getElementById('flankStep'),
+            backingHeight: document.getElementById('backingHeight')
+        };
+        const info = {
+            teethCount: document.getElementById('infoTeethCount'),
+            actualLength: document.getElementById('infoActualLength'),
+            totalPoints: document.getElementById('infoTotalPoints'),
+            pitch: document.getElementById('infoPitch')
+        };
+        const canvas = document.getElementById('previewCanvas');
+        const ctx = canvas.getContext('2d');
+        const container = document.getElementById('canvasContainer');
+        const downloadBtn = document.getElementById('downloadBtn');
+
+        let rackPoints = [];
+        let currentRackInfo = {};
+
+        // Helper to subdivide segments into multiple collinear points
+        function addSegment(targetPt, stepSize) {
+            const startPt = rackPoints[rackPoints.length - 1];
+            
+            // If no subdivision is requested or step is missing, just add the end point
+            if (!stepSize || stepSize <= 0) {
+                rackPoints.push(targetPt);
+                return;
+            }
+
+            const dx = targetPt.x - startPt.x;
+            const dy = targetPt.y - startPt.y;
+            const len = Math.sqrt(dx * dx + dy * dy);
+            
+            // Calculate how many subdivisions are needed
+            const steps = Math.ceil(len / stepSize);
+            
+            // Push intermediate points and the final target point
+            for (let i = 1; i <= steps; i++) {
+                const t = i / steps;
+                rackPoints.push({
+                    x: startPt.x + dx * t,
+                    y: startPt.y + dy * t
+                });
+            }
+        }
+
+        // Core logic to generate rack profile points
+        function generateRack() {
+            // Read and parse inputs
+            const m = parseFloat(inputs.module.value) || 2;
+            const targetLength = parseFloat(inputs.targetLength.value) || 100;
+            const alpha_deg = parseFloat(inputs.pressureAngle.value) || 20;
+            const flankStep = parseFloat(inputs.flankStep.value) || 0; 
+            const backing = parseFloat(inputs.backingHeight.value) || 10;
+
+            // Math Constants
+            const p = Math.PI * m; // Pitch
+            const alpha_rad = alpha_deg * Math.PI / 180;
+            
+            // Calculate Teeth
+            const N = Math.max(1, Math.ceil(targetLength / p));
+            const actualLength = N * p;
+
+            // Geometry metrics
+            const addendum = m;
+            const dedendum = 1.25 * m;
+            const tan_alpha = Math.tan(alpha_rad);
+
+            currentRackInfo = { m, targetLength, actualLength, N, p, backing };
+            rackPoints = [];
+
+            // 1. Initial Start Point (Left bottom corner of first tooth root)
+            rackPoints.push({ x: 0, y: -dedendum });
+
+            // Generate tooth profile points sequentially left-to-right
+            for (let i = 0; i < N; i++) {
+                const x0 = i * p;
+
+                // X coordinates of key transition points for this tooth
+                const x1 = x0 + (p / 4) - (dedendum * tan_alpha); // Start of rising flank
+                const x2 = x0 + (p / 4) + (addendum * tan_alpha); // End of rising flank (top left)
+                const x3 = x0 + (3 * p / 4) - (addendum * tan_alpha); // Start of falling flank (top right)
+                const x4 = x0 + (3 * p / 4) + (dedendum * tan_alpha); // End of falling flank (bottom right)
+                const x5 = x0 + p; // End of tooth root (start of next)
+
+                // Bottom flat (start of gap) - no subdivision needed for horizontal lines
+                addSegment({ x: x1, y: -dedendum }, null);
+
+                // Rising flank - SUBDIVIDE if requested
+                addSegment({ x: x2, y: addendum }, flankStep);
+
+                // Top flat (crest) - no subdivision
+                addSegment({ x: x3, y: addendum }, null);
+
+                // Falling flank - SUBDIVIDE if requested
+                addSegment({ x: x4, y: -dedendum }, flankStep);
+
+                // Bottom flat (end of gap) - no subdivision
+                addSegment({ x: x5, y: -dedendum }, null);
+            }
+
+            // Close the shape (add the backing structure)
+            // Go down to the backing depth
+            addSegment({ x: actualLength, y: -dedendum - backing }, null);
+            // Go left to origin X
+            addSegment({ x: 0, y: -dedendum - backing }, null);
+            
+            // We omit closing the final gap back to {0, -dedendum} manually 
+            // because the DXF R12 closed flag handles it perfectly, preventing overlapping vertices.
+
+            // Update UI Information
+            info.teethCount.textContent = N;
+            info.actualLength.textContent = actualLength.toFixed(2);
+            info.totalPoints.textContent = rackPoints.length;
+            info.pitch.textContent = p.toFixed(3);
+        }
+
+        function drawRack() {
+            // Resize canvas to match display size for sharp rendering
+            const rect = container.getBoundingClientRect();
+            canvas.width = rect.width * window.devicePixelRatio;
+            canvas.height = rect.height * window.devicePixelRatio;
+            ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+            
+            const w = rect.width;
+            const h = rect.height;
+
+            ctx.clearRect(0, 0, w, h);
+
+            if (rackPoints.length === 0) return;
+
+            // Find Bounding Box of the geometry
+            let minX = Infinity, maxX = -Infinity;
+            let minY = Infinity, maxY = -Infinity;
+
+            for (const pt of rackPoints) {
+                if (pt.x < minX) minX = pt.x;
+                if (pt.x > maxX) maxX = pt.x;
+                if (pt.y < minY) minY = pt.y;
+                if (pt.y > maxY) maxY = pt.y;
+            }
+
+            const geomWidth = maxX - minX;
+            const geomHeight = maxY - minY;
+
+            // Calculate scale to fit in canvas with padding
+            const padding = 40; 
+            const scaleX = (w - padding * 2) / geomWidth;
+            const scaleY = (h - padding * 2) / geomHeight;
+            const scale = Math.min(scaleX, scaleY);
+
+            ctx.save();
+            
+            // Center the geometry in the canvas
+            const centerX = w / 2;
+            const centerY = h / 2;
+            
+            ctx.translate(centerX, centerY);
+            
+            // Apply scale. Note: Canvas Y goes down. Geometry Y goes up. 
+            ctx.scale(scale, -scale);
+
+            // Shift by the center of the geometry bounding box
+            const geomCenterX = minX + geomWidth / 2;
+            const geomCenterY = minY + geomHeight / 2;
+            ctx.translate(-geomCenterX, -geomCenterY);
+
+            // Draw Pitch Line (Y = 0)
+            ctx.beginPath();
+            ctx.moveTo(minX - currentRackInfo.p, 0);
+            ctx.lineTo(maxX + currentRackInfo.p, 0);
+            ctx.strokeStyle = 'rgba(239, 68, 68, 0.4)'; // Red, semi-transparent
+            ctx.lineWidth = 1.5 / scale; 
+            ctx.setLineDash([10 / scale, 10 / scale]);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // Draw Rack Geometry Points (and connect them)
+            ctx.beginPath();
+            ctx.moveTo(rackPoints[0].x, rackPoints[0].y);
+            for (let i = 1; i < rackPoints.length; i++) {
+                ctx.lineTo(rackPoints[i].x, rackPoints[i].y);
+            }
+            ctx.closePath(); // Connects the last point to the first point visually
+
+            // Fill and Stroke styling
+            ctx.fillStyle = 'rgba(59, 130, 246, 0.1)'; // Light blue fill
+            ctx.fill();
+            
+            ctx.strokeStyle = '#1e3a8a'; // Dark blue stroke
+            ctx.lineWidth = 2 / scale; // Consistent visual thickness regardless of zoom
+            ctx.lineJoin = 'round';
+            ctx.stroke();
+
+            // Optional: Draw tiny dots at vertices if they are sparse enough to see
+            // This visually confirms the subdivision is working
+            if (rackPoints.length < 2000) {
+                ctx.fillStyle = '#ef4444'; // Red dots
+                for (const pt of rackPoints) {
+                    ctx.beginPath();
+                    ctx.arc(pt.x, pt.y, 2 / scale, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+
+            ctx.restore();
+        }
+
+        function generateDXFString() {
+            let dxf = '';
+            
+            // DXF Header
+            dxf += '  0\nSECTION\n  2\nENTITIES\n';
+
+            // Start R12 POLYLINE
+            // 66:1 means vertices follow, 70:1 means closed polyline loop
+            dxf += '  0\nPOLYLINE\n  8\n0\n 66\n1\n 70\n1\n';
+
+            // Add VERTEX entities for the rack polygon
+            for (let i = 0; i < rackPoints.length; i++) {
+                const pt = rackPoints[i];
+                dxf += '  0\nVERTEX\n  8\n0\n';
+                dxf += ` 10\n${pt.x.toFixed(6)}\n`;
+                dxf += ` 20\n${pt.y.toFixed(6)}\n`;
+            }
+
+            // End POLYLINE sequence
+            dxf += '  0\nSEQEND\n  8\n0\n';
+
+            // DXF Footer
+            dxf += '  0\nENDSEC\n  0\nEOF\n';
+
+            return dxf;
+        }
+
+        function downloadDXF() {
+            if (rackPoints.length === 0) return;
+
+            const dxfContent = generateDXFString();
+            const blob = new Blob([dxfContent], { type: 'text/plain' });
+            const url = URL.createObjectURL(blob);
+            
+            const a = document.createElement('a');
+            a.href = url;
+            
+            // Name file dynamically based on specs
+            const m = inputs.module.value;
+            const L = currentRackInfo.actualLength.toFixed(0);
+            a.download = `gear_rack_m${m}_L${L}.dxf`;
+            
+            document.body.appendChild(a);
+            a.click();
+            
+            // Cleanup
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }
+
+        function update() {
+            generateRack();
+            drawRack();
+        }
+
+        // Attach event listeners to all inputs to update preview dynamically
+        Object.values(inputs).forEach(input => {
+            input.addEventListener('input', update);
+        });
+
+        // Window resize listener to keep canvas perfectly scaled
+        window.addEventListener('resize', drawRack);
+
+        // Download button action
+        downloadBtn.addEventListener('click', downloadDXF);
+
+        // Initial generation and render
+        window.onload = () => {
+            update();
+        };
+
+    </script>
+</body>
+</html>
