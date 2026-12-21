@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CNC Incremental Step Splitter</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <style>
+        /* Custom scrollbar for textareas */
+        textarea::-webkit-scrollbar {
+            width: 8px;
+        }
+        textarea::-webkit-scrollbar-track {
+            background: #f1f5f9; 
+            border-radius: 4px;
+        }
+        textarea::-webkit-scrollbar-thumb {
+            background: #cbd5e1; 
+            border-radius: 4px;
+        }
+        textarea::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8; 
+        }
+    </style>
+</head>
+<body class="bg-slate-50 min-h-screen font-sans text-slate-800">
+
+    <div class="max-w-6xl mx-auto p-4 sm:p-6 lg:p-8">
+        <header class="mb-8 text-center sm:text-left flex flex-col sm:flex-row items-center justify-between gap-4">
+            <div>
+                <h1 class="text-3xl font-bold text-slate-900 flex items-center justify-center sm:justify-start gap-3">
+                    <i class="fa-solid fa-arrows-to-dot text-blue-600"></i>
+                    CNC Step Splitter
+                </h1>
+                <p class="text-slate-500 mt-2">Split large incremental CNC movements into smaller max-sized steps.</p>
+            </div>
+            <div class="flex items-center gap-3 bg-white p-3 rounded-lg shadow-sm border border-slate-200">
+                <label for="maxStep" class="font-medium text-sm text-slate-700 whitespace-nowrap">Max Step Size (mm):</label>
+                <input type="number" id="maxStep" value="1" min="0.001" step="0.1" 
+                       class="w-24 px-3 py-1.5 border border-slate-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-center font-mono">
+            </div>
+        </header>
+
+        <main class="grid grid-cols-1 md:grid-cols-2 gap-6 lg:gap-8">
+            
+            <!-- Input Section -->
+            <div class="flex flex-col h-[400px]">
+                <div class="flex items-center justify-between mb-2">
+                    <h2 class="font-semibold text-slate-700 flex items-center gap-2">
+                        <i class="fa-solid fa-file-import text-slate-400"></i> Input Commands
+                    </h2>
+                    <button onclick="clearInput()" class="text-sm text-slate-500 hover:text-red-500 transition-colors">
+                        <i class="fa-solid fa-trash-can mr-1"></i> Clear
+                    </button>
+                </div>
+                <textarea id="inputCode" class="flex-grow w-full p-4 font-mono text-sm bg-white border border-slate-200 rounded-xl shadow-inner focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none whitespace-pre overflow-x-auto" placeholder="Paste your incremental G-code here...&#10;Example:&#10;x10&#10;y-5&#10;z-0.1&#10;X20.6"></textarea>
+            </div>
+
+            <!-- Output Section -->
+            <div class="flex flex-col h-[400px]">
+                <div class="flex items-center justify-between mb-2">
+                    <h2 class="font-semibold text-slate-700 flex items-center gap-2">
+                        <i class="fa-solid fa-file-export text-slate-400"></i> Output Commands
+                    </h2>
+                    <button onclick="copyOutput()" id="copyBtn" class="text-sm text-blue-600 hover:text-blue-800 transition-colors font-medium">
+                        <i class="fa-regular fa-copy mr-1"></i> Copy to Clipboard
+                    </button>
+                </div>
+                <textarea id="outputCode" readonly class="flex-grow w-full p-4 font-mono text-sm bg-slate-100 border border-slate-200 rounded-xl shadow-inner focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none whitespace-pre overflow-x-auto text-slate-700" placeholder="Generated code will appear here..."></textarea>
+            </div>
+        </main>
+
+        <div class="mt-8 flex justify-center">
+            <button onclick="transformCode()" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-8 rounded-full shadow-lg hover:shadow-xl transition-all duration-200 transform hover:-translate-y-1 flex items-center gap-2 text-lg">
+                <i class="fa-solid fa-wand-magic-sparkles"></i> Transform Commands
+            </button>
+        </div>
+        
+        <!-- Toast Notification (Hidden by default) -->
+        <div id="toast" class="fixed bottom-5 right-5 bg-slate-800 text-white px-6 py-3 rounded-lg shadow-lg transform transition-all duration-300 translate-y-20 opacity-0 flex items-center gap-3 z-50">
+            <i class="fa-solid fa-check-circle text-green-400"></i>
+            <span id="toastMsg">Copied to clipboard!</span>
+        </div>
+    </div>
+
+    <script>
+        // Load default example data on init
+        window.onload = () => {
+            const defaultInput = `x10\ny-5\nz-0.1\nX20.6`;
+            document.getElementById('inputCode').value = defaultInput;
+        };
+
+        // Clear input field
+        function clearInput() {
+            document.getElementById('inputCode').value = '';
+            document.getElementById('outputCode').value = '';
+        }
+
+        // Format number to avoid floating point precision issues (e.g., 0.7000000001 -> 0.7)
+        function formatNumber(num) {
+            // Round to 5 decimal places max, then convert to string to strip trailing zeros
+            return Number(num.toFixed(5)).toString();
+        }
+
+        // Main logic to split commands
+        function transformCode() {
+            const inputCode = document.getElementById('inputCode').value;
+            const outputElement = document.getElementById('outputCode');
+            const maxStepInput = parseFloat(document.getElementById('maxStep').value);
+            
+            if (isNaN(maxStepInput) || maxStepInput <= 0) {
+                showToast("Please enter a valid max step size greater than 0.", true);
+                return;
+            }
+
+            const lines = inputCode.split('\n');
+            const outputLines = [];
+
+            // Regex to match a single character (axis) followed by a number (can be negative, decimal)
+            // Example: "x10", "Y-5", "Z-0.1", "X 20.6"
+            const commandRegex = /^([a-zA-Z])\s*([+-]?\d*\.?\d+)$/;
+
+            for (let i = 0; i < lines.length; i++) {
+                const originalLine = lines[i];
+                const trimmedLine = originalLine.trim();
+                
+                // Keep empty lines as they are
+                if (trimmedLine === '') {
+                    outputLines.push('');
+                    continue;
+                }
+
+                const match = trimmedLine.match(commandRegex);
+
+                if (match) {
+                    // It's a recognized incremental command
+                    const axis = match[1]; 
+                    const value = parseFloat(match[2]);
+                    
+                    const absValue = Math.abs(value);
+                    const sign = value < 0 ? -1 : 1;
+
+                    if (absValue > maxStepInput) {
+                        // Needs to be split
+                        const fullSteps = Math.floor(absValue / maxStepInput);
+                        const remainder = absValue - (fullSteps * maxStepInput);
+
+                        // Output full steps
+                        for (let j = 0; j < fullSteps; j++) {
+                            outputLines.push(`${axis}${formatNumber(sign * maxStepInput)}`);
+                        }
+
+                        // Output remainder if it's significant (greater than a tiny epsilon to ignore floating point noise)
+                        if (remainder > 1e-6) {
+                            outputLines.push(`${axis}${formatNumber(sign * remainder)}`);
+                        }
+                    } else {
+                        // Step is smaller than or equal to maxStep, keep original formatting but clean spaces
+                        outputLines.push(`${axis}${formatNumber(value)}`);
+                    }
+                } else {
+                    // If it doesn't match the specific format (e.g. G01, M3, comments), leave it completely untouched
+                    outputLines.push(originalLine);
+                }
+            }
+
+            // Set the result
+            outputElement.value = outputLines.join('\n');
+            showToast("Commands successfully transformed!");
+        }
+
+        // Copy functionality
+        function copyOutput() {
+            const outputText = document.getElementById('outputCode').value;
+            if (!outputText) {
+                showToast("Nothing to copy!", true);
+                return;
+            }
+
+            // Create a temporary textarea to execute copy command (better support across browsers/iframes)
+            const textArea = document.createElement("textarea");
+            textArea.value = outputText;
+            document.body.appendChild(textArea);
+            textArea.select();
+            
+            try {
+                document.execCommand('copy');
+                showToast("Copied to clipboard!");
+            } catch (err) {
+                showToast("Failed to copy text.", true);
+            }
+            
+            document.body.removeChild(textArea);
+        }
+
+        // UI Toast Notification Helper
+        function showToast(message, isError = false) {
+            const toast = document.getElementById('toast');
+            const toastMsg = document.getElementById('toastMsg');
+            const icon = toast.querySelector('i');
+            
+            toastMsg.textContent = message;
+            
+            if (isError) {
+                icon.className = "fa-solid fa-triangle-exclamation text-red-400";
+            } else {
+                icon.className = "fa-solid fa-check-circle text-green-400";
+            }
+
+            toast.classList.remove('translate-y-20', 'opacity-0');
+            
+            setTimeout(() => {
+                toast.classList.add('translate-y-20', 'opacity-0');
+            }, 3000);
+        }
+    </script>
+</body>
+</html>
