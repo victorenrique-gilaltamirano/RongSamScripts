@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Incremental G-Code 3D Viewer</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.plot.ly/plotly-2.24.1.min.js"></script>
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'cnc-dark': '#0f172a',
+                        'cnc-panel': '#1e293b',
+                        'cnc-primary': '#38bdf8',
+                        'cnc-border': '#334155'
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #0f172a; color: #e2e8f0; }
+        .sidebar { height: 100vh; overflow-y: auto; }
+        #plotViewer { width: 100%; height: 100vh; }
+        
+        /* Custom scrollbar for dark theme */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #0f172a; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #475569; }
+    </style>
+</head>
+<body class="flex h-screen w-full antialiased font-sans">
+    
+    <div class="sidebar w-1/3 min-w-[320px] max-w-[450px] bg-cnc-panel border-r border-cnc-border flex flex-col p-4 gap-4 z-10 shadow-xl">
+        <h1 class="text-xl font-bold text-white flex items-center gap-2">
+            <svg class="w-6 h-6 text-cnc-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 10l-2 1m0 0l-2-1m2 1v2.5M20 7l-2 1m2-1l-2-1m2 1v2.5M14 4l-2-1-2 1M4 7l2-1M4 7l2 1M4 7v2.5M12 21l-2-1m2 1l2-1m-2 1v-2.5M6 18l-2-1v-2.5M18 18l2-1v-2.5"></path>
+            </svg>
+            G-Code 3D Viewer
+        </h1>
+
+        <!-- Stock Setup Panel -->
+        <div class="bg-cnc-dark border border-cnc-border rounded-md p-3 flex flex-col gap-3 shrink-0">
+            <h2 class="text-sm font-semibold text-white border-b border-cnc-border pb-1">Stock Shape (Z=0)</h2>
+            
+            <div class="flex items-center gap-2">
+                <select id="stockShape" onchange="toggleStockInputs(); processAndPlot();" class="flex-1 bg-cnc-panel text-sm text-slate-200 border border-cnc-border rounded px-2 py-1.5 focus:outline-none focus:border-cnc-primary">
+                    <option value="none">None</option>
+                    <option value="square">Square</option>
+                    <option value="rectangle">Rectangle</option>
+                    <option value="circle">Circle</option>
+                </select>
+            </div>
+
+            <!-- Square Inputs -->
+            <div id="stockSquareInputs" class="hidden flex items-center justify-between gap-2">
+                <label class="text-xs text-slate-400">Size (mm)</label>
+                <input type="number" id="stockSquareSize" value="100" oninput="processAndPlot()" class="w-20 bg-cnc-panel text-sm text-slate-200 border border-cnc-border rounded px-2 py-1 focus:outline-none focus:border-cnc-primary">
+            </div>
+
+            <!-- Rectangle Inputs -->
+            <div id="stockRectInputs" class="hidden grid grid-cols-2 gap-2">
+                <div class="flex items-center justify-between gap-2">
+                    <label class="text-xs text-slate-400">Width (X)</label>
+                    <input type="number" id="stockRectW" value="100" oninput="processAndPlot()" class="w-16 bg-cnc-panel text-sm text-slate-200 border border-cnc-border rounded px-2 py-1 focus:outline-none focus:border-cnc-primary">
+                </div>
+                <div class="flex items-center justify-between gap-2">
+                    <label class="text-xs text-slate-400">Length (Y)</label>
+                    <input type="number" id="stockRectL" value="150" oninput="processAndPlot()" class="w-16 bg-cnc-panel text-sm text-slate-200 border border-cnc-border rounded px-2 py-1 focus:outline-none focus:border-cnc-primary">
+                </div>
+            </div>
+
+            <!-- Circle Inputs -->
+            <div id="stockCircleInputs" class="hidden flex items-center justify-between gap-2">
+                <label class="text-xs text-slate-400">Diameter (mm)</label>
+                <input type="number" id="stockDiameter" value="100" oninput="processAndPlot()" class="w-20 bg-cnc-panel text-sm text-slate-200 border border-cnc-border rounded px-2 py-1 focus:outline-none focus:border-cnc-primary">
+            </div>
+        </div>
+
+        <!-- Path Statistics Panel -->
+        <div class="bg-cnc-dark border border-cnc-border rounded-md p-3 flex flex-col gap-3 shrink-0 shadow-inner">
+            <h2 class="text-sm font-semibold text-white border-b border-cnc-border pb-1">Path Statistics</h2>
+            
+            <div class="grid grid-cols-2 gap-2 text-xs">
+                <div class="flex flex-col">
+                    <span class="text-slate-400">Start (X, Y, Z)</span>
+                    <span class="font-mono text-emerald-400">(0.00, 0.00, 0.00)</span>
+                </div>
+                <div class="flex flex-col">
+                    <span class="text-slate-400">End (X, Y, Z)</span>
+                    <span id="statEndCoord" class="font-mono text-emerald-400">(0.00, 0.00, 0.00)</span>
+                </div>
+            </div>
+            
+            <div class="grid grid-cols-2 gap-2 text-xs pt-2 mt-1 border-t border-cnc-border/50">
+                <div class="flex flex-col">
+                    <span class="text-slate-400" title="Total Absolute X Travel">Travel X</span>
+                    <span id="statDistX" class="font-mono text-cnc-primary">0.00</span>
+                </div>
+                <div class="flex flex-col">
+                    <span class="text-slate-400" title="Total Absolute Y Travel">Travel Y</span>
+                    <span id="statDistY" class="font-mono text-cnc-primary">0.00</span>
+                </div>
+                <div class="flex flex-col">
+                    <span class="text-slate-400" title="Total Absolute Z Travel">Travel Z</span>
+                    <span id="statDistZ" class="font-mono text-cnc-primary">0.00</span>
+                </div>
+                <div class="flex flex-col">
+                    <span class="text-slate-400" title="True 3D Euclidean Path Length">Total Distance</span>
+                    <span id="statDistTotal" class="font-mono text-emerald-400 font-semibold">0.00</span>
+                </div>
+            </div>
+
+            <!-- Machining Time Calculator UI -->
+            <div class="flex items-center justify-between gap-2 pt-2 mt-1 border-t border-cnc-border/50">
+                <div class="flex items-center gap-2">
+                    <label class="text-xs text-slate-400" title="Feed Rate in mm/min">Feed Rate (F)</label>
+                    <input type="number" id="feedRate" value="100" oninput="updateTimeEstimate()" class="w-20 bg-cnc-panel text-sm text-slate-200 border border-cnc-border rounded px-2 py-1 focus:outline-none focus:border-cnc-primary">
+                </div>
+                <div class="flex flex-col items-end">
+                    <span class="text-xs text-slate-400">Est. Time</span>
+                    <span id="statTimeEst" class="font-mono text-amber-400 font-bold text-sm">0m 00s</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- G-Code Input Editor -->
+        <div class="flex flex-col gap-2 flex-1 min-h-[200px]">
+            <label for="gcodeInput" class="text-sm font-medium text-slate-300 flex justify-between items-center">
+                <span>Incremental G-Code</span>
+                <div class="flex gap-3">
+                    <button onclick="clearGCode()" class="text-rose-400 hover:text-rose-300 text-xs underline flex items-center gap-1" title="Clear Editor">
+                        <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                        Clear
+                    </button>
+                    <button onclick="copyGCode()" class="text-emerald-400 hover:text-emerald-300 text-xs underline flex items-center gap-1" title="Copy to Clipboard">
+                        <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
+                        Copy
+                    </button>
+                    <button onclick="loadExample()" class="text-cnc-primary hover:text-white text-xs underline">Load Example</button>
+                </div>
+            </label>
+            <textarea id="gcodeInput" oninput="processAndPlot()" class="w-full flex-1 bg-cnc-dark text-slate-300 font-mono text-sm p-3 rounded-md border border-cnc-border focus:border-cnc-primary focus:outline-none resize-none shadow-inner" placeholder="Enter incremental G-code here..."></textarea>
+        </div>
+        
+        <div id="statusMessage" class="text-sm text-slate-400 mt-2 font-medium h-5">Waiting for input...</div>
+    </div>
+
+    <!-- Viewer Area -->
+    <div class="flex-1 relative bg-cnc-dark">
+        <div id="loadingOverlay" class="absolute inset-0 bg-cnc-dark/80 z-20 flex items-center justify-center hidden backdrop-blur-sm">
+            <div class="flex flex-col items-center gap-3">
+                <div class="w-8 h-8 border-4 border-cnc-border border-t-cnc-primary rounded-full animate-spin"></div>
+                <span class="text-slate-300 font-medium tracking-wider text-sm">RENDERING...</span>
+            </div>
+        </div>
+        <div id="plotViewer"></div>
+    </div>
+
+    <script>
+        const DOM = {
+            input: document.getElementById('gcodeInput'),
+            viewer: document.getElementById('plotViewer'),
+            status: document.getElementById('statusMessage'),
+            loading: document.getElementById('loadingOverlay'),
+            stockShape: document.getElementById('stockShape'),
+            stockSquareInputs: document.getElementById('stockSquareInputs'),
+            stockRectInputs: document.getElementById('stockRectInputs'),
+            stockCircleInputs: document.getElementById('stockCircleInputs'),
+            statEndCoord: document.getElementById('statEndCoord'),
+            statDistX: document.getElementById('statDistX'),
+            statDistY: document.getElementById('statDistY'),
+            statDistZ: document.getElementById('statDistZ'),
+            statDistTotal: document.getElementById('statDistTotal'),
+            feedRate: document.getElementById('feedRate'),
+            statTimeEst: document.getElementById('statTimeEst')
+        };
+
+        const defaultExample = "x10\ny-5\nZ-5\nX26.54\nY0.01\nZ5\nX-10\nY5";
+        let currentParsedData = null; 
+        let plotDebounceTimer = null;
+
+        window.onload = () => {
+            DOM.input.value = defaultExample;
+            toggleStockInputs();
+            processAndPlot();
+            
+            window.addEventListener('resize', () => {
+                Plotly.Plots.resize(DOM.viewer);
+            });
+
+            DOM.input.addEventListener('click', handleInputInteraction);
+            DOM.input.addEventListener('keyup', handleInputInteraction);
+        };
+
+        function loadExample() {
+            DOM.input.value = defaultExample;
+            processAndPlot();
+        }
+        
+        function clearGCode() {
+            DOM.input.value = '';
+            processAndPlot();
+            setStatus('Editor cleared. Ready for new G-Code.', 'text-slate-400');
+        }
+
+        function copyGCode() {
+            DOM.input.select();
+            DOM.input.setSelectionRange(0, 99999); 
+            try {
+                document.execCommand('copy');
+                setStatus('G-Code copied to clipboard! 📋', 'text-emerald-400');
+            } catch (err) {
+                setStatus('Failed to copy to clipboard.', 'text-red-400');
+            }
+            if (window.getSelection) {
+                window.getSelection().removeAllRanges();
+            }
+        }
+
+        function setStatus(msg, colorClass = 'text-slate-400') {
+            DOM.status.className = `text-sm mt-2 font-medium h-5 ${colorClass}`;
+            DOM.status.innerText = msg;
+        }
+
+        function toggleStockInputs() {
+            const shape = DOM.stockShape.value;
+            DOM.stockSquareInputs.classList.add('hidden');
+            DOM.stockRectInputs.classList.add('hidden');
+            DOM.stockCircleInputs.classList.add('hidden');
+
+            if (shape === 'square') DOM.stockSquareInputs.classList.remove('hidden');
+            if (shape === 'rectangle') DOM.stockRectInputs.classList.remove('hidden');
+            if (shape === 'circle') DOM.stockCircleInputs.classList.remove('hidden');
+        }
+
+        function getStockTraces() {
+            const shape = DOM.stockShape.value;
+            if (shape === 'none') return [];
+
+            let x = [], y = [];
+            const z = [[0, 0], [0, 0]];
+            let bx = [], by = [], bz = [];
+
+            if (shape === 'square') {
+                const size = parseFloat(document.getElementById('stockSquareSize').value) || 100;
+                const half = size / 2;
+                x = [-half, half];
+                y = [-half, half];
+                bx = [-half, half, half, -half, -half];
+                by = [-half, -half, half, half, -half];
+                bz = [0, 0, 0, 0, 0];
+            } 
+            else if (shape === 'rectangle') {
+                const w = parseFloat(document.getElementById('stockRectW').value) || 100;
+                const l = parseFloat(document.getElementById('stockRectL').value) || 150;
+                x = [0, w];
+                y = [0, l];
+                bx = [0, w, w, 0, 0];
+                by = [0, 0, l, l, 0];
+                bz = [0, 0, 0, 0, 0];
+            }
+            else if (shape === 'circle') {
+                const dia = parseFloat(document.getElementById('stockDiameter').value) || 100;
+                const r = dia / 2;
+                const resolution = 64;
+                for(let i=0; i<=resolution; i++) {
+                    const theta = (i / resolution) * 2 * Math.PI;
+                    bx.push(r * Math.cos(theta));
+                    by.push(r * Math.sin(theta));
+                    bz.push(0);
+                }
+            }
+
+            const traces = [];
+            if (shape === 'square' || shape === 'rectangle') {
+                traces.push({
+                    type: 'surface',
+                    x: x, y: y, z: z,
+                    opacity: 0.1,
+                    colorscale: [[0, '#38bdf8'], [1, '#38bdf8']],
+                    showscale: false,
+                    hoverinfo: 'skip',
+                    name: 'Stock Material'
+                });
+            }
+            traces.push({
+                type: 'scatter3d',
+                mode: 'lines',
+                x: bx, y: by, z: bz,
+                line: { color: '#94a3b8', width: 2, dash: 'dash' },
+                hoverinfo: 'skip',
+                name: 'Stock Border'
+            });
+
+            return traces;
+        }
+
+        function parseGCode(rawText) {
+            const lines = rawText.split('\n');
+            let currentX = 0, currentY = 0, currentZ = 0;
+            let totalDistX = 0, totalDistY = 0, totalDistZ = 0;
+            let totalDistance = 0;
+            const xData = [0], yData = [0], zData = [0];
+
+            let pointsParsed = 0;
+            const lineToPointMap = {}; 
+
+            for (let i = 0; i < lines.length; i++) {
+                let line = lines[i].trim();
+                line = line.replace(/;.*$/, ''); 
+                line = line.replace(/\(.*?\)/g, ''); 
+                line = line.trim();
+                
+                let moved = false;
+                let dx = 0, dy = 0, dz = 0;
+
+                if (line) {
+                    const matchX = line.match(/X\s*([-+]?\d*\.?\d+)/i);
+                    const matchY = line.match(/Y\s*([-+]?\d*\.?\d+)/i);
+                    const matchZ = line.match(/Z\s*([-+]?\d*\.?\d+)/i);
+
+                    if (matchX) { dx = parseFloat(matchX[1]); currentX += dx; moved = true; }
+                    if (matchY) { dy = parseFloat(matchY[1]); currentY += dy; moved = true; }
+                    if (matchZ) { dz = parseFloat(matchZ[1]); currentZ += dz; moved = true; }
+                }
+
+                if (moved) {
+                    totalDistX += Math.abs(dx);
+                    totalDistY += Math.abs(dy);
+                    totalDistZ += Math.abs(dz);
+                    totalDistance += Math.sqrt(dx*dx + dy*dy + dz*dz);
+
+                    xData.push(currentX);
+                    yData.push(currentY);
+                    zData.push(currentZ);
+                    
+                    pointsParsed++;
+                }
+                lineToPointMap[i] = pointsParsed; 
+            }
+
+            return { 
+                xData, yData, zData, count: pointsParsed,
+                totalDistX, totalDistY, totalDistZ, totalDistance,
+                finalX: currentX, finalY: currentY, finalZ: currentZ,
+                lineToPointMap
+            };
+        }
+
+        function renderPlot(parsedData) {
+            const stockTraces = getStockTraces();
+
+            if (!parsedData || parsedData.xData.length === 0) {
+                Plotly.newPlot(DOM.viewer, [...stockTraces], getLayout());
+                return;
+            }
+
+            const { xData, yData, zData } = parsedData;
+
+            const tracePath = {
+                x: xData, y: yData, z: zData,
+                mode: 'lines+markers', 
+                type: 'scatter3d',
+                line: { color: '#0ea5e9', width: 4 },
+                marker: { size: 3, color: '#38bdf8' },
+                name: 'Toolpath',
+                hoverinfo: 'x+y+z'
+            };
+
+            const traceStart = {
+                x: [xData[0]], y: [yData[0]], z: [zData[0]],
+                mode: 'markers', type: 'scatter3d',
+                marker: { color: '#10b981', size: 6, symbol: 'circle' },
+                name: 'Start (0,0,0)', hoverinfo: 'name'
+            };
+
+            const traceEnd = {
+                x: [xData[xData.length - 1]], y: [yData[yData.length - 1]], z: [zData[zData.length - 1]],
+                mode: 'markers', type: 'scatter3d',
+                marker: { color: '#ef4444', size: 6, symbol: 'diamond' },
+                name: 'End Point', hoverinfo: 'x+y+z+name'
+            };
+
+            const traceHighlight = {
+                x: [], y: [], z: [],
+                mode: 'lines', type: 'scatter3d',
+                line: { color: '#fbbf24', width: 8 }, 
+                name: 'Active Move', hoverinfo: 'skip'
+            };
+
+            const data = [...stockTraces, tracePath, traceStart, traceEnd, traceHighlight];
+
+            Plotly.newPlot(DOM.viewer, data, getLayout(), { responsive: true, displayModeBar: true });
+        }
+
+        function getLayout() {
+            return {
+                autosize: true,
+                margin: { l: 0, r: 0, b: 0, t: 0 },
+                paper_bgcolor: '#0f172a',
+                plot_bgcolor: '#0f172a',
+                showlegend: false,
+                hovermode: 'closest',
+                scene: {
+                    aspectmode: 'data',
+                    xaxis: { title: 'X', color: '#94a3b8', gridcolor: '#334155', backgroundcolor: '#1e293b', showbackground: true },
+                    yaxis: { title: 'Y', color: '#94a3b8', gridcolor: '#334155', backgroundcolor: '#1e293b', showbackground: true },
+                    zaxis: { title: 'Z', color: '#94a3b8', gridcolor: '#334155', backgroundcolor: '#1e293b', showbackground: true },
+                    camera: { eye: { x: 1.5, y: -1.5, z: 1.2 } }
+                }
+            };
+        }
+
+        function updateTimeEstimate() {
+            if (!currentParsedData || currentParsedData.totalDistance === 0) {
+                DOM.statTimeEst.innerText = "0m 00s";
+                return;
+            }
+            
+            const feedRate = parseFloat(DOM.feedRate.value);
+            if (!feedRate || feedRate <= 0) {
+                DOM.statTimeEst.innerText = "∞";
+                return;
+            }
+            
+            const timeInMinutes = currentParsedData.totalDistance / feedRate;
+            const minutes = Math.floor(timeInMinutes);
+            const seconds = Math.round((timeInMinutes - minutes) * 60);
+            
+            const formattedSeconds = seconds < 10 ? `0${seconds}` : seconds;
+            DOM.statTimeEst.innerText = `${minutes}m ${formattedSeconds}s`;
+        }
+
+        function processAndPlot() {
+            clearTimeout(plotDebounceTimer);
+            
+            plotDebounceTimer = setTimeout(() => {
+                const rawText = DOM.input.value;
+                
+                if (!rawText.trim()) {
+                    DOM.statEndCoord.innerText = `(0.00, 0.00, 0.00)`;
+                    DOM.statDistX.innerText = "0.00";
+                    DOM.statDistY.innerText = "0.00";
+                    DOM.statDistZ.innerText = "0.00";
+                    DOM.statDistTotal.innerText = "0.00";
+                    
+                    renderPlot(null);
+                    currentParsedData = null;
+                    updateTimeEstimate();
+                    return;
+                }
+
+                DOM.loading.classList.remove('hidden');
+                setStatus('Parsing...', 'text-cnc-primary');
+
+                setTimeout(() => {
+                    try {
+                        const parsed = parseGCode(rawText);
+                        currentParsedData = parsed;
+                        
+                        if (parsed.count === 0) {
+                            setStatus('No valid X, Y, or Z movements found.', 'text-amber-400');
+                            renderPlot(null);
+                            updateTimeEstimate();
+                        } else {
+                            DOM.statEndCoord.innerText = `(${parsed.finalX.toFixed(2)}, ${parsed.finalY.toFixed(2)}, ${parsed.finalZ.toFixed(2)})`;
+                            DOM.statDistX.innerText = parsed.totalDistX.toFixed(2);
+                            DOM.statDistY.innerText = parsed.totalDistY.toFixed(2);
+                            DOM.statDistZ.innerText = parsed.totalDistZ.toFixed(2);
+                            DOM.statDistTotal.innerText = parsed.totalDistance.toFixed(2);
+                            
+                            renderPlot(parsed);
+                            updateTimeEstimate();
+                            setStatus(`Successfully plotted ${parsed.count} incremental moves.`, 'text-emerald-400');
+                        }
+                    } catch (error) {
+                        console.error("Plotting error: ", error);
+                        setStatus('Error rendering plot.', 'text-red-400');
+                    } finally {
+                        DOM.loading.classList.add('hidden');
+                    }
+                }, 50); 
+            }, 300);
+        }
+
+        function handleInputInteraction() {
+            if (!currentParsedData) return;
+            const cursorPos = DOM.input.selectionStart;
+            const textUpToCursor = DOM.input.value.substring(0, cursorPos);
+            const lineNum = textUpToCursor.split('\n').length - 1;
+            
+            const pIndex = currentParsedData.lineToPointMap[lineNum];
+            if (pIndex !== undefined && pIndex > 0) {
+                updateHighlightTrace(pIndex);
+            } else {
+                clearHighlightTrace();
+            }
+        }
+
+        function updateHighlightTrace(pIndex) {
+            const { xData, yData, zData } = currentParsedData;
+            const traceIdx = DOM.viewer.data.length - 1; 
+            
+            Plotly.restyle(DOM.viewer, {
+                'x': [[ xData[pIndex-1], xData[pIndex] ]],
+                'y': [[ yData[pIndex-1], yData[pIndex] ]],
+                'z': [[ zData[pIndex-1], zData[pIndex] ]]
+            }, [traceIdx]);
+        }
+
+        function clearHighlightTrace() {
+            const traceIdx = DOM.viewer.data.length - 1;
+            Plotly.restyle(DOM.viewer, {'x': [[]], 'y': [[]], 'z': [[]]}, [traceIdx]);
+        }
+    </script>
+</body>
+</html>
