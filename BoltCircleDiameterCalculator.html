@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bolt Circle (PCD) Calculator with Preview</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: #f4f6f8;
+            color: #333;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+        }
+        .calculator-card {
+            background: #ffffff;
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+            width: 100%;
+            max-width: 550px;
+            padding: 24px;
+        }
+        h2 {
+            margin-top: 0;
+            color: #111;
+            border-bottom: 2px solid #eaeaea;
+            padding-bottom: 10px;
+        }
+        .input-group {
+            margin-bottom: 16px;
+        }
+        .input-row {
+            display: flex;
+            gap: 12px;
+        }
+        .input-row .input-group {
+            flex: 1;
+        }
+        label {
+            display: block;
+            font-size: 0.85rem;
+            font-weight: 600;
+            margin-bottom: 6px;
+            color: #555;
+        }
+        input {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            font-size: 1rem;
+            box-sizing: border-box;
+        }
+        input:focus {
+            border-color: #0066cc;
+            outline: none;
+        }
+        button {
+            width: 100%;
+            background-color: #0066cc;
+            color: white;
+            padding: 12px;
+            border: none;
+            border-radius: 4px;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            margin-top: 10px;
+            transition: background 0.2s;
+        }
+        button:hover {
+            background-color: #0052a3;
+        }
+        .results-container {
+            margin-top: 24px;
+        }
+        .canvas-container {
+            display: flex;
+            justify-content: center;
+            margin-bottom: 20px;
+            background: #fafafa;
+            border: 1px dashed #ccc;
+            border-radius: 4px;
+            padding: 10px;
+        }
+        canvas {
+            background-color: #ffffff;
+            max-width: 100%;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 12px;
+        }
+        th, td {
+            text-align: left;
+            padding: 10px;
+            border-bottom: 1px solid #eee;
+        }
+        th {
+            background-color: #f8f9fa;
+            font-size: 0.85rem;
+            color: #666;
+            text-transform: uppercase;
+        }
+        td {
+            font-family: "Courier New", Courier, monospace;
+            font-weight: bold;
+            font-size: 1.05rem;
+        }
+        .hidden {
+            display: none;
+        }
+    </style>
+</head>
+<body>
+
+<div class="calculator-card">
+    <h2>DRO Bolt Circle Calculator</h2>
+   
+    <!-- Center Point Coordinates (Defaulted to 0,0) -->
+    <div class="input-row">
+        <div class="input-group">
+            <label for="centerX">Center X</label>
+            <input type="number" id="centerX" value="0" step="any">
+        </div>
+        <div class="input-group">
+            <label for="centerY">Center Y</label>
+            <input type="number" id="centerY" value="0" step="any">
+        </div>
+    </div>
+
+    <!-- Circle Parameters -->
+    <div class="input-group">
+        <label for="diameter">Pitch Circle Diameter (PCD)</label>
+        <input type="number" id="diameter" placeholder="e.g., 5.00" step="any" min="0.01" required>
+    </div>
+
+    <div class="input-row">
+        <div class="input-group">
+            <label for="totalHoles">Number of Holes</label>
+            <input type="number" id="totalHoles" placeholder="e.g., 6" min="1" required>
+        </div>
+        <div class="input-group">
+            <label for="startAngle">Start Angle (°)</label>
+            <input type="number" id="startAngle" value="0" step="any">
+        </div>
+    </div>
+
+    <!-- Partial Arc & Direction Options -->
+    <div class="input-row">
+        <div class="input-group">
+            <label for="arcAngle">Total Arc Angle (°)</label>
+            <input type="number" id="arcAngle" value="360" step="any" min="0.1" max="360" required>
+        </div>
+        <div class="input-group">
+            <label for="direction">Direction</label>
+            <select id="direction">
+                <option value="CCW" selected>Counter-Clockwise (CCW)</option>
+                <option value="CW">Clockwise (CW)</option>
+            </select>
+        </div>
+    </div>
+
+    <button type="button" onclick="generateBoltCircle()">Calculate & Preview</button>
+
+    <!-- Results Display -->
+    <div id="resultsWrapper" class="results-container hidden">
+       
+        <!-- 2D Canvas Preview -->
+        <h3>Visual Preview</h3>
+        <div class="canvas-container">
+            <canvas id="previewCanvas" width="360" height="360"></canvas>
+        </div>
+
+        <!-- Coordinates Data Table -->
+        <h3>Hole Coordinates</h3>
+        <table>
+            <thead>
+                <tr>
+                    <th>Hole</th>
+                    <th>Abs X</th>
+                    <th>Abs Y</th>
+                    <th>Rel X (vs Prev)</th>
+                    <th>Rel Y (vs Prev)</th>
+                </tr>
+            </thead>
+            <tbody id="resultsTableBody">
+                <!-- JavaScript rows go here -->
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+function generateBoltCircle() {
+    const centerX = parseFloat(document.getElementById('centerX').value) || 0;
+    const centerY = parseFloat(document.getElementById('centerY').value) || 0;
+    const diameter = parseFloat(document.getElementById('diameter').value);
+    const totalHoles = parseInt(document.getElementById('totalHoles').value);
+    const startAngle = parseFloat(document.getElementById('startAngle').value) || 0;
+    const arcAngle = parseFloat(document.getElementById('arcAngle').value) || 360;
+    const direction = document.getElementById('direction').value;
+
+    if (isNaN(diameter) || isNaN(totalHoles) || totalHoles <= 0 || diameter <= 0) {
+        alert("Please enter valid positive numbers for Diameter and Number of Holes.");
+        return;
+    }
+
+    if (isNaN(arcAngle) || arcAngle <= 0 || arcAngle > 360) {
+        alert("Please enter a valid Arc Angle between 0.1 and 360 degrees.");
+        return;
+    }
+
+    const radius = diameter / 2;
+   
+    // Determine the angle step between holes
+    let angleStep = 0;
+    if (totalHoles > 1) {
+        angleStep = (arcAngle === 360) ? (360 / totalHoles) : (arcAngle / (totalHoles - 1));
+    }
+
+    // Invert the step if direction is Clockwise (CW)
+    const directionMultiplier = (direction === 'CW') ? -1 : 1;
+
+    const tableBody = document.getElementById('resultsTableBody');
+    tableBody.innerHTML = "";
+
+    // Array to store high-precision data for drawing
+    const computedHoles = [];
+
+    // 1. Math and Table Generation
+    for (let i = 0; i < totalHoles; i++) {
+        // Apply direction multiplier to the angle calculation
+        const currentAngleDegrees = startAngle + (i * angleStep * directionMultiplier);
+        const currentAngleRadians = currentAngleDegrees * (Math.PI / 180);
+
+        // Keep high precision values for visual rendering calculations (Absolute Coordinates)
+        const x = centerX + (radius * Math.cos(currentAngleRadians));
+        const y = centerY + (radius * Math.sin(currentAngleRadians));
+
+        computedHoles.push({ id: i + 1, angle: currentAngleDegrees, x: x, y: y });
+
+        // Calculate Relative/Incremental Coordinates
+        const prevX = (i === 0) ? centerX : computedHoles[i - 1].x;
+        const prevY = (i === 0) ? centerY : computedHoles[i - 1].y;
+
+        const relX = x - prevX;
+        const relY = y - prevY;
+
+        // Format values strictly to 2 decimal places for the text table UI
+        const formattedAbsX = x.toFixed(2);
+        const formattedAbsY = y.toFixed(2);
+        const formattedRelX = relX.toFixed(2);
+        const formattedRelY = relY.toFixed(2);
+
+        const row = document.createElement('tr');
+        row.innerHTML = `
+            <td>#${i + 1}</td>
+            <td style="color: ${parseFloat(formattedAbsX) >= 0 ? '#2e7d32' : '#c62828'}">${formattedAbsX}</td>
+            <td style="color: ${parseFloat(formattedAbsY) >= 0 ? '#2e7d32' : '#c62828'}">${formattedAbsY}</td>
+            <td style="color: ${parseFloat(formattedRelX) >= 0 ? '#0066cc' : '#e65100'}">${formattedRelX}</td>
+            <td style="color: ${parseFloat(formattedRelY) >= 0 ? '#0066cc' : '#e65100'}">${formattedRelY}</td>
+        `;
+        tableBody.appendChild(row);
+    }
+
+    // Reveal UI container elements
+    document.getElementById('resultsWrapper').classList.remove('hidden');
+
+    // 2. Draw the Pattern on the 2D Canvas
+    drawPreview(computedHoles, centerX, centerY, diameter, startAngle, arcAngle, direction);
+}
+
+function drawPreview(holes, centerX, centerY, diameter, startAngle, arcAngle, direction) {
+    const canvas = document.getElementById('previewCanvas');
+    const ctx = canvas.getContext('2d');
+   
+    // Reset canvas frame
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    const cx = canvas.width / 2;
+    const cy = canvas.height / 2;
+   
+    // Dynamic scale factor calculation to keep both the origin (0,0) and the bolt circle in view
+    const maxExtentX = Math.max(Math.abs(centerX + diameter/2), Math.abs(centerX - diameter/2));
+    const maxExtentY = Math.max(Math.abs(centerY + diameter/2), Math.abs(centerY - diameter/2));
+    const maxBound = Math.max(maxExtentX, maxExtentY, 1); // Avoid division by zero
+   
+    const scale = (canvas.width / 2) / (maxBound * 1.2);
+
+    // Draw Crosshairs (Machining Origin: 0, 0)
+    ctx.strokeStyle = '#e0e0e0';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, cy); ctx.lineTo(canvas.width, cy);
+    ctx.moveTo(cx, 0); ctx.lineTo(cx, canvas.height);
+    ctx.stroke();
+
+    // Draw Central Machining Origin Point dot (0,0)
+    ctx.fillStyle = '#666';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 3, 0, 2 * Math.PI);
+    ctx.fill();
+
+    // Calculate canvas screenspace position for the actual bolt circle center
+    const circleScreenX = cx + (centerX * scale);
+    const circleScreenY = cy - (centerY * scale);
+
+    // Draw Bolt Circle Center Point dot
+    ctx.fillStyle = '#ff9800';
+    ctx.beginPath();
+    ctx.arc(circleScreenX, circleScreenY, 3, 0, 2 * Math.PI);
+    ctx.fill();
+
+    // Draw Bolt Circle Path Outline (Dashed Line / Arc)
+    ctx.strokeStyle = '#bdbdbd';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+   
+    if (arcAngle === 360) {
+        ctx.arc(circleScreenX, circleScreenY, (diameter / 2) * scale, 0, 2 * Math.PI);
+    } else {
+        // Calculate ending angle based on direction
+        const endAngle = (direction === 'CW') ? (startAngle - arcAngle) : (startAngle + arcAngle);
+       
+        // Canvas math layout inversion (negative signs due to inverted canvas Y-axis)
+        const startRad = -startAngle * (Math.PI / 180);
+        const endRad = -endAngle * (Math.PI / 180);
+       
+        // Canvas draw direction flag (anticlockwise argument)
+        // Adjust drawing direction logic to properly overlay the machined toolpath points
+        const drawAnticlockwise = (direction === 'CW') ? false : true;
+       
+        ctx.arc(circleScreenX, circleScreenY, (diameter / 2) * scale, startRad, endRad, drawAnticlockwise);
+    }
+    ctx.stroke();
+
+    // Draw Each Hole
+    holes.forEach(hole => {
+        const screenX = cx + (hole.x * scale);
+        const screenY = cy - (hole.y * scale);
+
+        // Draw outer hole ring
+        ctx.fillStyle = '#0066cc';
+        ctx.beginPath();
+        ctx.arc(screenX, screenY, 6, 0, 2 * Math.PI);
+        ctx.fill();
+
+        // Label formatting text settings
+        ctx.fillStyle = '#333';
+        ctx.font = '11px sans-serif';
+        ctx.fillText(`#${hole.id}`, screenX + 10, screenY - 4);
+    });
+}
+</script>
+
+</body>
