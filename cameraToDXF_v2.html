@@ -1,0 +1,3290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DXF Builder (R12)</title>
+    <style>
+        :root {
+            --bg: #f1f5f9;
+            --card: #ffffff;
+            --border: #cbd5e1;
+            --text: #1e293b;
+            --muted: #64748b;
+            --primary: #2563eb;
+            --primary-hover: #1d4ed8;
+            --success: #15803d;
+            --success-hover: #166534;
+            --danger: #dc2626;
+            --danger-hover: #b91c1c;
+            --secondary: #475569;
+            --secondary-hover: #334155;
+            --canvas-bg: #14181e;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            font-size: 13px;
+        }
+
+        .topbar {
+            position: sticky;
+            top: 0;
+            z-index: 20;
+            background: #0f172a;
+            color: #f8fafc;
+            padding: 8px 10px;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 6px;
+            border-bottom: 1px solid #334155;
+        }
+        .brand {
+            font-weight: 700;
+            font-size: 14px;
+            margin-right: 4px;
+            white-space: nowrap;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .badge {
+            font-size: 10px;
+            font-weight: 600;
+            background: #1e293b;
+            color: #38bdf8;
+            border: 1px solid #334155;
+            padding: 1px 5px;
+            border-radius: 3px;
+        }
+        .topbar-spacer { flex: 1; min-width: 6px; }
+        .filename-input {
+            width: 118px;
+            padding: 4px 7px;
+            font-size: 12px;
+            border-radius: 4px;
+            border: 1px solid #475569;
+            background: #1e293b;
+            color: #f8fafc;
+            font-family: monospace;
+        }
+        button {
+            border: none;
+            border-radius: 4px;
+            padding: 5px 10px;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            color: #fff;
+            background: var(--primary);
+            white-space: nowrap;
+        }
+        button:hover:not(:disabled) { background: var(--primary-hover); }
+        button:disabled { opacity: 0.45; cursor: not-allowed; }
+        button.btn-success { background: var(--success); }
+        button.btn-success:hover:not(:disabled) { background: var(--success-hover); }
+        button.btn-danger { background: var(--danger); }
+        button.btn-danger:hover:not(:disabled) { background: var(--danger-hover); }
+        button.btn-sec { background: var(--secondary); }
+        button.btn-sec:hover:not(:disabled) { background: var(--secondary-hover); }
+        button.btn-sm { padding: 3px 8px; font-size: 11px; }
+        button.btn-ghost {
+            background: #e2e8f0;
+            color: #1e293b;
+        }
+        button.btn-ghost:hover:not(:disabled) { background: #cbd5e1; }
+
+        .error-banner {
+            margin: 8px 8px 0 8px;
+            padding: 8px 10px;
+            background: #fee2e2;
+            color: #991b1b;
+            border: 1px solid #fca5a5;
+            border-radius: 6px;
+            font-family: ui-monospace, Consolas, monospace;
+            font-size: 11.5px;
+        }
+
+        .import-bar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 6px;
+            padding: 7px 10px;
+            border-radius: 6px;
+            font-size: 12px;
+            border: 1px solid #93c5fd;
+            background: #eff6ff;
+            color: #1e3a8a;
+        }
+        .import-bar.warn {
+            border-color: #fcd34d;
+            background: #fef9c3;
+            color: #713f12;
+        }
+        .import-bar.ok {
+            border-color: #86efac;
+            background: #dcfce7;
+            color: #14532d;
+        }
+        .import-bar.err {
+            border-color: #fca5a5;
+            background: #fee2e2;
+            color: #991b1b;
+        }
+        .import-bar-text {
+            flex: 1;
+            min-width: 180px;
+            line-height: 1.35;
+        }
+        .import-close {
+            background: transparent;
+            color: inherit;
+            padding: 0 5px;
+            font-size: 15px;
+            line-height: 1;
+        }
+        .import-close:hover:not(:disabled) {
+            background: rgba(0, 0, 0, 0.08);
+        }
+
+        .main {
+            padding: 8px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            max-width: 1000px;
+            margin: 0 auto;
+        }
+        .card {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 8px 10px;
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+        }
+
+        .canvas-card { padding: 6px; }
+        .canvas-bar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 5px;
+            font-size: 11px;
+            color: var(--muted);
+        }
+        .coords-readout {
+            font-family: ui-monospace, Consolas, monospace;
+            font-weight: 600;
+            color: #0f172a;
+            background: #e2e8f0;
+            padding: 2px 6px;
+            border-radius: 3px;
+            min-width: 150px;
+        }
+        .toggle-label {
+            display: inline-flex;
+            align-items: center;
+            gap: 3px;
+            cursor: pointer;
+            user-select: none;
+            color: var(--text);
+        }
+        .canvas-wrap {
+            position: relative;
+            width: 100%;
+            height: 310px;
+            min-height: 180px;
+            max-height: 680px;
+            resize: vertical;
+            overflow: hidden;
+            background: var(--canvas-bg);
+            border-radius: 4px;
+            border: 1px solid #334155;
+        }
+        .canvas-wrap.drag-over {
+            border: 2px dashed #38bdf8;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            cursor: crosshair;
+        }
+        .canvas-hint {
+            position: absolute;
+            right: 8px;
+            bottom: 5px;
+            font-size: 10px;
+            color: rgba(226, 232, 240, 0.55);
+            pointer-events: none;
+            user-select: none;
+        }
+
+        .selector-row {
+            display: grid;
+            grid-template-columns: 120px 1fr 82px 92px;
+            gap: 6px;
+            margin-bottom: 8px;
+        }
+        @media (max-width: 560px) {
+            .selector-row {
+                grid-template-columns: 1fr 1fr;
+            }
+        }
+        .field {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+        .field label {
+            font-size: 10.5px;
+            font-weight: 600;
+            color: var(--muted);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        select, input[type="number"], input[type="text"], textarea {
+            width: 100%;
+            padding: 4px 6px;
+            font-size: 12.5px;
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            color: var(--text);
+            background: #fff;
+            font-family: inherit;
+        }
+        select:focus, input:focus, textarea:focus {
+            outline: 2px solid #93c5fd;
+            outline-offset: -1px;
+            border-color: var(--primary);
+        }
+        .param-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
+            gap: 6px;
+            align-items: end;
+        }
+        .param-grid .span-full {
+            grid-column: 1 / -1;
+        }
+        .param-grid .check-inline {
+            display: flex;
+            flex-direction: row;
+            align-items: center;
+            gap: 5px;
+            font-size: 12px;
+            padding: 5px 0;
+        }
+        .param-grid .check-inline input[type="checkbox"] {
+            width: auto;
+        }
+        .param-textarea {
+            font-family: ui-monospace, Consolas, monospace;
+            font-size: 12px;
+            min-height: 76px;
+            resize: vertical;
+        }
+        .method-note {
+            margin-top: 6px;
+            font-size: 11px;
+            color: var(--muted);
+            min-height: 15px;
+            line-height: 1.35;
+        }
+        .status-line {
+            margin-top: 4px;
+            font-size: 11.5px;
+            font-family: ui-monospace, Consolas, monospace;
+            min-height: 16px;
+            padding: 2px 6px;
+            border-radius: 3px;
+        }
+        .status-ok { color: #166534; background: #dcfce7; }
+        .status-warn { color: #854d0e; background: #fef9c3; }
+        .status-err { color: #991b1b; background: #fee2e2; }
+        .form-actions {
+            margin-top: 8px;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            align-items: center;
+        }
+        .form-actions .add-btn {
+            padding: 6px 14px;
+            font-size: 12.5px;
+        }
+
+        .tabs {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            border-bottom: 1px solid var(--border);
+            padding-bottom: 5px;
+            margin-bottom: 6px;
+        }
+        .tab-btn {
+            background: transparent;
+            color: var(--muted);
+            border: 1px solid transparent;
+            padding: 4px 9px;
+            font-size: 12px;
+        }
+        .tab-btn:hover:not(:disabled) {
+            background: #e2e8f0;
+            color: var(--text);
+        }
+        .tab-btn.active {
+            background: #eff6ff;
+            color: var(--primary);
+            border-color: #bfdbfe;
+        }
+        .tabs-right {
+            margin-left: auto;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 11px;
+            color: var(--muted);
+        }
+        .log-list {
+            max-height: 220px;
+            overflow-y: auto;
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            background: #f8fafc;
+        }
+        .log-empty, .log-note {
+            padding: 12px;
+            text-align: center;
+            color: var(--muted);
+            font-size: 11.5px;
+        }
+        .log-note {
+            padding: 5px 7px;
+            background: #e2e8f0;
+            color: #334155;
+            border-bottom: 1px solid #cbd5e1;
+        }
+        .log-item {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 7px;
+            border-bottom: 1px solid #e2e8f0;
+            font-size: 11.5px;
+            font-family: ui-monospace, Consolas, monospace;
+        }
+        .log-item:last-child { border-bottom: none; }
+        .log-item:hover { background: #eff6ff; }
+        .log-idx {
+            color: var(--muted);
+            min-width: 30px;
+            font-weight: 600;
+        }
+        .log-swatch {
+            width: 8px;
+            height: 8px;
+            border-radius: 2px;
+            flex-shrink: 0;
+            border: 1px solid rgba(0, 0, 0, 0.25);
+        }
+        .log-type {
+            font-weight: 700;
+            color: #0f172a;
+            min-width: 68px;
+        }
+        .log-desc {
+            flex: 1;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            color: #334155;
+        }
+        .log-del {
+            background: transparent;
+            color: #94a3b8;
+            padding: 1px 6px;
+            font-size: 13px;
+            line-height: 1;
+        }
+        .log-del:hover:not(:disabled) {
+            background: #fee2e2;
+            color: var(--danger);
+        }
+        .dxf-textarea {
+            width: 100%;
+            height: 220px;
+            font-family: ui-monospace, Consolas, monospace;
+            font-size: 11px;
+            line-height: 1.3;
+            background: #f8fafc;
+            resize: vertical;
+        }
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+<div class="topbar">
+    <div class="brand">DXF Builder <span class="badge">R12 / AC1009</span></div>
+    <div class="topbar-spacer"></div>
+    <input type="text" id="fileName" class="filename-input" value="drawing.dxf" title="Output DXF filename">
+    <input type="file" id="loadDxfInput" accept=".dxf,.DXF,text/plain" class="hidden">
+    <button type="button" id="loadBtn" title="Load an existing ASCII DXF file (or drag onto canvas)">Load DXF</button>
+    <button type="button" id="undoBtn" class="btn-sec" disabled title="Remove last added entity">Undo</button>
+    <button type="button" id="clearBtn" class="btn-danger" disabled title="Delete all entities">Clear All</button>
+    <button type="button" id="downloadBtn" class="btn-success" title="Download ASCII DXF file">Download .dxf</button>
+</div>
+
+<div id="appError" class="error-banner hidden"></div>
+
+<div class="main">
+    <div id="importChoiceBar" class="import-bar hidden">
+        <span id="importChoiceText" class="import-bar-text"></span>
+        <button type="button" id="importReplaceBtn" class="btn-sm btn-danger">Replace Current</button>
+        <button type="button" id="importAppendBtn" class="btn-sm btn-success">Append</button>
+        <button type="button" id="importCancelBtn" class="btn-sm btn-ghost">Cancel</button>
+    </div>
+
+    <div id="importStatus" class="import-bar ok hidden">
+        <span id="importStatusText" class="import-bar-text"></span>
+        <button type="button" id="importStatusClose" class="import-close" title="Dismiss">&times;</button>
+    </div>
+
+    <div class="card canvas-card">
+        <div class="canvas-bar">
+            <span class="coords-readout" id="cursorCoords">X: 0.00  Y: 0.00</span>
+            <span id="zoomReadout">Scale: 4.00x</span>
+            <label class="toggle-label"><input type="checkbox" id="showGrid" checked> Grid</label>
+            <label class="toggle-label"><input type="checkbox" id="showIds" checked> IDs</label>
+            <label class="toggle-label"><input type="checkbox" id="showPreview" checked> Live Preview</label>
+            <span style="flex:1"></span>
+            <button type="button" id="fitBtn" class="btn-ghost btn-sm" title="Fit all entities in view (or double-click canvas)">Fit View</button>
+            <button type="button" id="originBtn" class="btn-ghost btn-sm" title="Center at origin (0,0)">Origin</button>
+        </div>
+        <div class="canvas-wrap" id="canvasWrap">
+            <canvas id="previewCanvas" width="600" height="310"></canvas>
+            <div class="canvas-hint">Wheel: zoom &bull; Drag: pan &bull; Dbl-click: fit &bull; Drop .dxf</div>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="selector-row">
+            <div class="field">
+                <label for="entityType">Entity</label>
+                <select id="entityType">
+                    <option value="LINE">Line</option>
+                    <option value="CIRCLE">Circle</option>
+                    <option value="ARC">Arc</option>
+                    <option value="POINT">Point</option>
+                    <option value="RECTANGLE">Rectangle</option>
+                    <option value="POLYGON">Polygon</option>
+                    <option value="SLOT">Slot / Obround</option>
+                    <option value="POLYLINE">Polyline</option>
+                    <option value="ELLIPSE">Ellipse</option>
+                    <option value="TEXT">Text</option>
+                </select>
+            </div>
+            <div class="field">
+                <label for="methodSelect">Input Method</label>
+                <select id="methodSelect">
+                    <option value="2pt">Two Points (Start to End)</option>
+                </select>
+            </div>
+            <div class="field">
+                <label for="layerInput">Layer</label>
+                <input type="text" id="layerInput" value="0" placeholder="0" list="layerList">
+                <datalist id="layerList">
+                    <option value="0"></option>
+                </datalist>
+            </div>
+            <div class="field">
+                <label for="colorSelect">Color (ACI)</label>
+                <select id="colorSelect">
+                    <option value="256">ByLayer</option>
+                    <option value="3" selected>Green (3)</option>
+                    <option value="7">White (7)</option>
+                    <option value="1">Red (1)</option>
+                    <option value="2">Yellow (2)</option>
+                    <option value="4">Cyan (4)</option>
+                    <option value="5">Blue (5)</option>
+                    <option value="6">Magenta (6)</option>
+                </select>
+            </div>
+        </div>
+
+        <div id="paramGrid" class="param-grid"></div>
+        <div id="methodNote" class="method-note"></div>
+        <div id="statusLine" class="status-line"></div>
+
+        <div class="form-actions">
+            <button type="button" id="addBtn" class="add-btn">+ Add to Drawing</button>
+            <button type="button" id="useLastBtn" class="btn-ghost" disabled title="Fill primary start/center XY with previous entity's reference point">&#8617; Use Last Pt</button>
+            <button type="button" id="resetFieldsBtn" class="btn-ghost">Reset Fields</button>
+            <span id="lastPtReadout" style="margin-left:auto; font-size:11px; color:var(--muted); font-family:monospace;">Last Pt: &mdash;</span>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="tabs">
+            <button type="button" class="tab-btn active" id="tabLog">Entities (<span id="entCount">0</span>)</button>
+            <button type="button" class="tab-btn" id="tabDxf">DXF Output</button>
+            <div class="tabs-right">
+                <span id="dxfStats">0 lines</span>
+                <button type="button" id="copyBtn" class="btn-sec btn-sm">Copy DXF</button>
+            </div>
+        </div>
+
+        <div id="panelLog" class="log-list">
+            <div class="log-empty">No entities added yet. Enter parameters above or click <strong>Load DXF</strong>.</div>
+        </div>
+
+        <div id="panelDxf" class="hidden">
+            <textarea id="dxfOutput" class="dxf-textarea" readonly spellcheck="false"></textarea>
+        </div>
+    </div>
+</div>
+
+<script>
+(function () {
+    'use strict';
+
+    function showError(msg) {
+        var el = document.getElementById('appError');
+        if (!el) return;
+        el.textContent = 'Runtime error: ' + msg;
+        el.className = 'error-banner';
+    }
+
+    window.onerror = function (msg, url, line, col) {
+        showError(String(msg) + (line ? ' (line ' + line + (col ? ':' + col : '') + ')' : ''));
+        return false;
+    };
+
+    try {
+        var entities = [];
+        var nextId = 1;
+        var lastPoint = null;
+        var layerColors = { '0': 7 };
+        var pendingImport = null;
+        var livePreviewEntity = null;
+        var livePreviewPoints = [];
+        var view = { cx: 0, cy: 0, scale: 4 };
+        var isPanning = false;
+        var panStart = { x: 0, y: 0, cx: 0, cy: 0 };
+
+        var ACI_HEX = {
+            0: '#f8fafc',
+            1: '#ff4d4f',
+            2: '#facc15',
+            3: '#22c55e',
+            4: '#22d3ee',
+            5: '#60a5fa',
+            6: '#e879f9',
+            7: '#f8fafc',
+            8: '#94a3b8',
+            9: '#cbd5e1',
+            30: '#fb923c',
+            40: '#fbbf24',
+            50: '#fde047',
+            90: '#4ade80',
+            130: '#2dd4bf',
+            140: '#38bdf8',
+            170: '#818cf8',
+            210: '#c084fc',
+            230: '#f472b6',
+            256: '#e2e8f0'
+        };
+
+        var canvas = document.getElementById('previewCanvas');
+        var ctx = canvas.getContext('2d');
+        var canvasWrap = document.getElementById('canvasWrap');
+        var lastW = 0;
+        var lastH = 0;
+        var lastDpr = 0;
+
+        var DEG = Math.PI / 180;
+        var RAD = 180 / Math.PI;
+        var EPS = 1e-9;
+
+        function isFin(n) {
+            return typeof n === 'number' && isFinite(n);
+        }
+
+        function hypot(a, b) {
+            return Math.sqrt(a * a + b * b);
+        }
+
+        function log10(x) {
+            return Math.log(x) / Math.LN10;
+        }
+
+        function trimStr(s) {
+            return String(s === null || s === undefined ? '' : s).replace(/^\s+|\s+$/g, '');
+        }
+
+        function fmt(n, digits) {
+            if (!isFin(n)) return '0';
+            if (digits === undefined) digits = 6;
+            var c = Math.abs(n) < 1e-10 ? 0 : n;
+            if (Math.abs(c) >= 1e15) return String(c);
+            var s = c.toFixed(digits);
+            if (s.indexOf('.') !== -1) {
+                s = s.replace(/0+$/, '').replace(/\.$/, '');
+            }
+            return (s === '-0' || s === '') ? '0' : s;
+        }
+
+        function f2(n) {
+            return fmt(n, 3);
+        }
+
+        function norm360(deg) {
+            var a = deg % 360;
+            if (a < 0) a += 360;
+            if (a >= 360 - 1e-9 || Math.abs(a) < 1e-9) a = 0;
+            return a;
+        }
+
+        function ccwSweep(startDeg, endDeg) {
+            var s = norm360(startDeg);
+            var e = norm360(endDeg);
+            var d = e - s;
+            if (d < 0) d += 360;
+            return d;
+        }
+
+        function isAngleInCCW(targetDeg, startDeg, sweepDeg) {
+            return norm360(targetDeg - startDeg) <= sweepDeg + 1e-8;
+        }
+
+        function angleDeg(cx, cy, x, y) {
+            return norm360(Math.atan2(y - cy, x - cx) * RAD);
+        }
+
+        function circumcenter(p1, p2, p3) {
+            var D = 2 * (p1.x * (p2.y - p3.y) + p2.x * (p3.y - p1.y) + p3.x * (p1.y - p2.y));
+            if (Math.abs(D) < EPS) return null;
+            var p1s = p1.x * p1.x + p1.y * p1.y;
+            var p2s = p2.x * p2.x + p2.y * p2.y;
+            var p3s = p3.x * p3.x + p3.y * p3.y;
+            var cx = (p1s * (p2.y - p3.y) + p2s * (p3.y - p1.y) + p3s * (p1.y - p2.y)) / D;
+            var cy = (p1s * (p3.x - p2.x) + p2s * (p1.x - p3.x) + p3s * (p2.x - p1.x)) / D;
+            var r = hypot(p1.x - cx, p1.y - cy);
+            return { cx: cx, cy: cy, r: r };
+        }
+
+        function bulgeSegmentToArc(p1, p2, b) {
+            if (!isFin(b) || Math.abs(b) < 1e-7) return null;
+            var dx = p2.x - p1.x;
+            var dy = p2.y - p1.y;
+            var d = hypot(dx, dy);
+            if (d < EPS) return null;
+            var r = (d * (1 + b * b)) / (4 * Math.abs(b));
+            var cotHalf = (1 - b * b) / (2 * b);
+            var mx = (p1.x + p2.x) / 2;
+            var my = (p1.y + p2.y) / 2;
+            var cx = mx + (-dy / 2) * cotHalf;
+            var cy = my + (dx / 2) * cotHalf;
+            if (!isFin(cx) || !isFin(cy) || !isFin(r) || r < EPS) return null;
+            var a1 = angleDeg(cx, cy, p1.x, p1.y);
+            var a2 = angleDeg(cx, cy, p2.x, p2.y);
+            return {
+                cx: cx,
+                cy: cy,
+                r: r,
+                startAngle: b > 0 ? a1 : a2,
+                endAngle: b > 0 ? a2 : a1
+            };
+        }
+
+        function sanitizeLayer(raw) {
+            var cleaned = trimStr(raw).replace(/[\s<>\/\\":;?*|=]/g, '_');
+            return cleaned || '0';
+        }
+
+        function escHtml(str) {
+            var map = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+            return String(str).replace(/[&<>"']/g, function (ch) { return map[ch]; });
+        }
+
+        function resolveHex(colorCode, layer) {
+            var c = Number(colorCode);
+            if (!isFin(c) || c === 256) {
+                var lc = layerColors[sanitizeLayer(layer)];
+                c = isFin(lc) ? lc : 7;
+            }
+            if (ACI_HEX[c]) return ACI_HEX[c];
+            if (c >= 10 && c <= 249) {
+                var hue = Math.round(((c - 10) / 240) * 360);
+                return 'hsl(' + hue + ', 75%, 65%)';
+            }
+            return '#e2e8f0';
+        }
+
+        function updateLayerDatalist() {
+            var dl = document.getElementById('layerList');
+            if (!dl) return;
+            var seen = { '0': true };
+            var names = ['0'];
+            var k, i, ln;
+            for (k in layerColors) {
+                if (Object.prototype.hasOwnProperty.call(layerColors, k) && !seen[k]) {
+                    seen[k] = true;
+                    names.push(k);
+                }
+            }
+            for (i = 0; i < entities.length; i++) {
+                ln = sanitizeLayer(entities[i].layer);
+                if (!seen[ln]) {
+                    seen[ln] = true;
+                    names.push(ln);
+                }
+            }
+            var html = '';
+            for (i = 0; i < names.length; i++) {
+                html += '<option value="' + escHtml(names[i]) + '"></option>';
+            }
+            dl.innerHTML = html;
+        }
+
+        function getRaw(id) {
+            var el = document.getElementById(id);
+            return el ? el.value : '';
+        }
+
+        function isChecked(id) {
+            var el = document.getElementById(id);
+            return el ? Boolean(el.checked) : false;
+        }
+
+        function needNums(ids) {
+            var out = {};
+            var anyFilled = false;
+            for (var i = 0; i < ids.length; i++) {
+                var id = ids[i];
+                var raw = trimStr(getRaw(id));
+                if (raw !== '') anyFilled = true;
+                var n = Number(raw);
+                if (raw === '' || !isFin(n)) {
+                    return { ok: false, incomplete: true, anyFilled: anyFilled };
+                }
+                out[id] = n;
+            }
+            return { ok: true, vals: out };
+        }
+
+        function optNum(id, fallback) {
+            var raw = trimStr(getRaw(id));
+            if (raw === '') return fallback;
+            var n = Number(raw);
+            return isFin(n) ? n : NaN;
+        }
+
+        function cloneObj(src) {
+            var out = {};
+            for (var k in src) {
+                if (Object.prototype.hasOwnProperty.call(src, k)) {
+                    out[k] = src[k];
+                }
+            }
+            return out;
+        }
+
+        function buildArcResult(cx, cy, r, startDeg, endDeg, lastPt, refPts, noteExtra) {
+            var s = norm360(startDeg);
+            var e = norm360(endDeg);
+            var sweep = ccwSweep(s, e);
+            if (sweep < 1e-6 || Math.abs(sweep - 360) < 1e-6) {
+                return { ok: false, error: 'Arc sweep must be strictly between 0° and 360° (use Circle for 360°).' };
+            }
+            var computedEnd = lastPt || {
+                x: cx + r * Math.cos(e * DEG),
+                y: cy + r * Math.sin(e * DEG)
+            };
+            var ptsCopy = refPts.slice(0);
+            ptsCopy.push({ x: cx, y: cy, mark: 'center' });
+            return {
+                ok: true,
+                entity: { kind: 'ARC', cx: cx, cy: cy, r: r, startAngle: s, endAngle: e },
+                refPts: ptsCopy,
+                lastPt: computedEnd,
+                info: 'C(' + f2(cx) + ', ' + f2(cy) + ')  R=' + f2(r) + '  ' + f2(s) + '°\u2192' + f2(e) + '° CCW (sweep ' + f2(sweep) + '°)' + (noteExtra ? '  ' + noteExtra : ''),
+                warn: Boolean(noteExtra),
+                summary: 'C(' + f2(cx) + ',' + f2(cy) + ') R=' + f2(r) + ' ' + f2(s) + '°\u2192' + f2(e) + '°'
+            };
+        }
+
+        var ENTITY_ORDER = ['LINE', 'CIRCLE', 'ARC', 'POINT', 'RECTANGLE', 'POLYGON', 'SLOT', 'POLYLINE', 'ELLIPSE', 'TEXT'];
+
+        var DEFINITIONS = {
+            LINE: {
+                label: 'Line',
+                methodOrder: ['2pt', 'len_ang', 'delta'],
+                methods: {
+                    '2pt': {
+                        label: 'Two Points (Start \u2192 End)',
+                        note: 'Exact start and end coordinates.',
+                        primaryIds: ['x1', 'y1'],
+                        fields: [
+                            { id: 'x1', label: 'Start X1', type: 'number', ph: '0' },
+                            { id: 'y1', label: 'Start Y1', type: 'number', ph: '0' },
+                            { id: 'x2', label: 'End X2', type: 'number', ph: '50' },
+                            { id: 'y2', label: 'End Y2', type: 'number', ph: '0' }
+                        ],
+                        solve: function () {
+                            var r = needNums(['x1', 'y1', 'x2', 'y2']);
+                            if (!r.ok) return r;
+                            var v = r.vals;
+                            var len = hypot(v.x2 - v.x1, v.y2 - v.y1);
+                            if (len < EPS) return { ok: false, error: 'Start and end points are identical (zero length).' };
+                            var ang = angleDeg(v.x1, v.y1, v.x2, v.y2);
+                            return {
+                                ok: true,
+                                entity: { kind: 'LINE', x1: v.x1, y1: v.y1, x2: v.x2, y2: v.y2 },
+                                refPts: [{ x: v.x1, y: v.y1 }, { x: v.x2, y: v.y2 }],
+                                lastPt: { x: v.x2, y: v.y2 },
+                                info: 'Length=' + f2(len) + '  Angle=' + f2(ang) + '°',
+                                summary: '(' + f2(v.x1) + ',' + f2(v.y1) + ')\u2192(' + f2(v.x2) + ',' + f2(v.y2) + ') L=' + f2(len)
+                            };
+                        }
+                    },
+                    'len_ang': {
+                        label: 'Start + Length + Angle',
+                        note: 'Angle in degrees CCW from +X axis (0° = right, 90° = up).',
+                        primaryIds: ['x1', 'y1'],
+                        fields: [
+                            { id: 'x1', label: 'Start X1', type: 'number', ph: '0' },
+                            { id: 'y1', label: 'Start Y1', type: 'number', ph: '0' },
+                            { id: 'len', label: 'Length', type: 'number', ph: '50' },
+                            { id: 'ang', label: 'Angle (°)', type: 'number', ph: '45' }
+                        ],
+                        solve: function () {
+                            var r = needNums(['x1', 'y1', 'len', 'ang']);
+                            if (!r.ok) return r;
+                            var v = r.vals;
+                            if (Math.abs(v.len) < EPS) return { ok: false, error: 'Length must be non-zero.' };
+                            var x2 = v.x1 + v.len * Math.cos(v.ang * DEG);
+                            var y2 = v.y1 + v.len * Math.sin(v.ang * DEG);
+                            return {
+                                ok: true,
+                                entity: { kind: 'LINE', x1: v.x1, y1: v.y1, x2: x2, y2: y2 },
+                                refPts: [{ x: v.x1, y: v.y1 }, { x: x2, y: y2 }],
+                                lastPt: { x: x2, y: y2 },
+                                info: 'End(' + f2(x2) + ', ' + f2(y2) + ')  L=' + f2(Math.abs(v.len)),
+                                summary: '(' + f2(v.x1) + ',' + f2(v.y1) + ')\u2192(' + f2(x2) + ',' + f2(y2) + ') L=' + f2(Math.abs(v.len))
+                            };
+                        }
+                    },
+                    'delta': {
+                        label: 'Start + Delta (\u0394X, \u0394Y)',
+                        note: 'End point is calculated relative to Start (X1+\u0394X, Y1+\u0394Y).',
+                        primaryIds: ['x1', 'y1'],
+                        fields: [
+                            { id: 'x1', label: 'Start X1', type: 'number', ph: '0' },
+                            { id: 'y1', label: 'Start Y1', type: 'number', ph: '0' },
+                            { id: 'dx', label: 'Delta X (\u0394X)', type: 'number', ph: '40' },
+                            { id: 'dy', label: 'Delta Y (\u0394Y)', type: 'number', ph: '20' }
+                        ],
+                        solve: function () {
+                            var r = needNums(['x1', 'y1', 'dx', 'dy']);
+                            if (!r.ok) return r;
+                            var v = r.vals;
+                            var len = hypot(v.dx, v.dy);
+                            if (len < EPS) return { ok: false, error: '\u0394X and \u0394Y cannot both be zero.' };
+                            var x2 = v.x1 + v.dx;
+                            var y2 = v.y1 + v.dy;
+                            return {
+                                ok: true,
+                                entity: { kind: 'LINE', x1: v.x1, y1: v.y1, x2: x2, y2: y2 },
+                                refPts: [{ x: v.x1, y: v.y1 }, { x: x2, y: y2 }],
+                                lastPt: { x: x2, y: y2 },
+                                info: 'End(' + f2(x2) + ', ' + f2(y2) + ')  L=' + f2(len) + '  Ang=' + f2(angleDeg(v.x1, v.y1, x2, y2)) + '°',
+                                summary: '(' + f2(v.x1) + ',' + f2(v.y1) + ')\u2192(' + f2(x2) + ',' + f2(y2) + ') L=' + f2(len)
+                            };
+                        }
+                    }
+                }
+            },
+
+            CIRCLE: {
+                label: 'Circle',
+                methodOrder: ['cr', 'cd', '2p', '3p', 'cpt'],
+                methods: {
+                    'cr': {
+                        label: 'Center, Radius',
+                        note: 'Standard center coordinate and radius.',
+                        primaryIds: ['cx', 'cy'],
+                        fields: [
+                            { id: 'cx', label: 'Center X', type: 'number', ph: '0' },
+                            { id: 'cy', label: 'Center Y', type: 'number', ph: '0' },
+                            { id: 'rad', label: 'Radius (R)', type: 'number', ph: '25' }
+                        ],
+                        solve: function () {
+                            var r = needNums(['cx', 'cy', 'rad']);
+                            if (!r.ok) return r;
+                            var v = r.vals;
+                            if (v.rad <= EPS) return { ok: false, error: 'Radius must be > 0.' };
+                            return {
+                                ok: true,
+                                entity: { kind: 'CIRCLE', cx: v.cx, cy: v.cy, r: v.rad },
+                                refPts: [{ x: v.cx, y: v.cy, mark: 'center' }],
+                                lastPt: { x: v.cx, y: v.cy },
+                                info: 'C(' + f2(v.cx) + ', ' + f2(v.cy) + ')  R=' + f2(v.rad) + '  \u00d8=' + f2(v.rad * 2),
+                                summary: 'C(' + f2(v.cx) + ',' + f2(v.cy) + ') R=' + f2(v.rad) + ' (\u00d8' + f2(v.rad * 2) + ')'
+                            };
+                        }
+                    },
+                    'cd': {
+                        label: 'Center, Diameter',
+                        note: 'Enter full diameter; DXF stores radius (\u00d8/2).',
+                        primaryIds: ['cx', 'cy'],
+                        fields: [
+                            { id: 'cx', label: 'Center X', type: 'number', ph: '0' },
+                            { id: 'cy', label: 'Center Y', type: 'number', ph: '0' },
+                            { id: 'dia', label: 'Diameter (\u00d8)', type: 'number', ph: '50' }
+                        ],
+                        solve: function () {
+                            var r = needNums(['cx', 'cy', 'dia']);
+                            if (!r.ok) return r;
+                            var v = r.vals;
+                            if (v.dia <= EPS) return { ok: false, error: 'Diameter must be > 0.' };
+                            var rad = v.dia / 2;
+                            return {
+                                ok: true,
+                                entity: { kind: 'CIRCLE', cx: v.cx, cy: v.cy, r: rad },
+                                refPts: [{ x: v.cx, y: v.cy, mark: 'center' }],
+                                lastPt: { x: v.cx, y: v.cy },
+                                info: 'C(' + f2(v.cx) + ', ' + f2(v.cy) + ')  R=' + f2(rad) + '  \u00d8=' + f2(v.dia),
+                                summary: 'C(' + f2(v.cx) + ',' + f2(v.cy) + ') \u00d8=' + f2(v.dia) + ' (R' + f2(rad) + ')'
+                            };
+                        }
+                    },
+                    '2p': {
+                        label: '2-Point (Diameter Endpoints)',
+                        note: 'Two opposite points on the circle circumference.',
+                        primaryIds: ['x1', 'y1'],
+                        fields: [
+                            { id: 'x1', label: 'Point 1 X', type: 'number', ph: '-20' },
+                            { id: 'y1', label: 'Point 1 Y', type: 'number', ph: '0' },
+                            { id: 'x2', label: 'Point 2 X', type: 'number', ph: '20' },
+                            { id: 'y2', label: 'Point 2 Y', type: 'number', ph: '0' }
+                        ],
+                        solve: function () {
+                            var r = needNums(['x1', 'y1', 'x2', 'y2']);
+                            if (!r.ok) return r;
+                            var v = r.vals;
+                            var d = hypot(v.x2 - v.x1, v.y2 - v.y1);
+                            if (d < EPS) return { ok: false, error: 'Points must be distinct.' };
+                            var cx = (v.x1 + v.x2) / 2;
+                            var cy = (v.y1 + v.y2) / 2;
+                            var rad = d / 2;
+                            return {
+                                ok: true,
+                                entity: { kind: 'CIRCLE', cx: cx, cy: cy, r: rad },
+                                refPts: [{ x: v.x1, y: v.y1 }, { x: v.x2, y: v.y2 }, { x: cx, y: cy, mark: 'center' }],
+                                lastPt: { x: cx, y: cy },
+                                info: 'C(' + f2(cx) + ', ' + f2(cy) + ')  R=' + f2(rad) + '  \u00d8=' + f2(d),
+                                summary: 'C(' + f2(cx) + ',' + f2(cy) + ') R=' + f2(rad) + ' [2P]'
+                            };
+                        }
+                    },
+                    '3p': {
+                        label: '3-Point (Circumcircle)',
+                        note: 'Three non-collinear points lying on the circle.',
+                        primaryIds: ['x1', 'y1'],
+                        fields: [
+                            { id: 'x1', label: 'P1 X', type: 'number', ph: '0' },
+                            { id: 'y1', label: 'P1 Y', type: 'number', ph: '20' },
+                            { id: 'x2', label: 'P2 X', type: 'number', ph: '-20' },
+                            { id: 'y2', label: 'P2 Y', type: 'number', ph: '0' },
+                            { id: 'x3', label: 'P3 X', type: 'number', ph: '20' },
+                            { id: 'y3', label: 'P3 Y', type: 'number', ph: '0' }
+                        ],
+                        solve: function () {
+                            var r = needNums(['x1', 'y1', 'x2', 'y2', 'x3', 'y3']);
+                            if (!r.ok) return r;
+                            var p1 = { x: r.vals.x1, y: r.vals.y1 };
+                            var p2 = { x: r.vals.x2, y: r.vals.y2 };
+                            var p3 = { x: r.vals.x3, y: r.vals.y3 };
+                            var cc = circumcenter(p1, p2, p3);
+                            if (!cc || cc.r < EPS) return { ok: false, error: 'Points are collinear or coincident — cannot form circle.' };
+                            return {
+                                ok: true,
+                                entity: { kind: 'CIRCLE', cx: cc.cx, cy: cc.cy, r: cc.r },
+                                refPts: [p1, p2, p3, { x: cc.cx, y: cc.cy, mark: 'center' }],
+                                lastPt: { x: cc.cx, y: cc.cy },
+                                info: 'C(' + f2(cc.cx) + ', ' + f2(cc.cy) + ')  R=' + f2(cc.r) + '  \u00d8=' + f2(cc.r * 2),
+                                summary: 'C(' + f2(cc.cx) + ',' + f2(cc.cy) + ') R=' + f2(cc.r) + ' [3P]'
+                            };
+                        }
+                    },
+                    'cpt': {
+                        label: 'Center + Point on Circle',
+                        note: 'Radius is computed from Center to the circumference point.',
+                        primaryIds: ['cx', 'cy'],
+                        fields: [
+                            { id: 'cx', label: 'Center X', type: 'number', ph: '0' },
+                            { id: 'cy', label: 'Center Y', type: 'number', ph: '0' },
+                            { id: 'px', label: 'Edge Pt X', type: 'number', ph: '25' },
+                            { id: 'py', label: 'Edge Pt Y', type: 'number', ph: '0' }
+                        ],
+                        solve: function () {
+                            var r = needNums(['cx', 'cy', 'px', 'py']);
+                            if (!r.ok) return r;
+                            var v = r.vals;
+                            var rad = hypot(v.px - v.cx, v.py - v.cy);
+                            if (rad < EPS) return { ok: false, error: 'Edge point must differ from center.' };
+                            return {
+                                ok: true,
+                                entity: { kind: 'CIRCLE', cx: v.cx, cy: v.cy, r: rad },
+                                refPts: [{ x: v.cx, y: v.cy, mark: 'center' }, { x: v.px, y: v.py }],
+                                lastPt: { x: v.cx, y: v.cy },
+                                info: 'C(' + f2(v.cx) + ', ' + f2(v.cy) + ')  R=' + f2(rad) + '  \u00d8=' + f2(rad * 2),
+                                summary: 'C(' + f2(v.cx) + ',' + f2(v.cy) + ') R=' + f2(rad) + ' [C+Pt]'
+                            };
+                        }
+                    }
+                }
+            },
+
+            ARC: {
+                label: 'Arc',
+                methodOrder: ['3p', 'c_r_sa_ea', 'c_r_sa_inc', 's_c_e', 's_c_a', 's_c_l', 's_e_r', 's_e_a', 's_e_d'],
+                methods: {
+                    '3p': {
+                        label: '3-Point (Start, Second, End)',
+                        note: 'Follows point order automatically (either CW or CCW).',
+                        primaryIds: ['x1', 'y1'],
+                        fields: [
+                            { id: 'x1', label: 'Start X1', type: 'number', ph: '20' },
+                            { id: 'y1', label: 'Start Y1', type: 'number', ph: '0' },
+                            { id: 'x2', label: '2nd Pt X2', type: 'number', ph: '0' },
+                            { id: 'y2', label: '2nd Pt Y2', type: 'number', ph: '20' },
+                            { id: 'x3', label: 'End X3', type: 'number', ph: '-20' },
+                            { id: 'y3', label: 'End Y3', type: 'number', ph: '0' }
+                        ],
+                        solve: function () {
+                            var r = needNums(['x1', 'y1', 'x2', 'y2', 'x3', 'y3']);
+                            if (!r.ok) return r;
+                            var p1 = { x: r.vals.x1, y: r.vals.y1 };
+                            var p2 = { x: r.vals.x2, y: r.vals.y2 };
+                            var p3 = { x: r.vals.x3, y: r.vals.y3 };
+                            var cc = circumcenter(p1, p2, p3);
+                            if (!cc || cc.r < EPS) return { ok: false, error: 'Points are collinear or coincident — cannot form arc.' };
+                            var a1 = angleDeg(cc.cx, cc.cy, p1.x, p1.y);
+                            var a2 = angleDeg(cc.cx, cc.cy, p2.x, p2.y);
+                            var a3 = angleDeg(cc.cx, cc.cy, p3.x, p3.y);
+                            var isCCW = ccwSweep(a1, a2) < ccwSweep(a1, a3);
+                            var startA = isCCW ? a1 : a3;
+                            var endA = isCCW ? a3 : a1;
+                            return buildArcResult(cc.cx, cc.cy, cc.r, startA, endA, p3, [p1, p2, p3], '');
+                        }
+                    },
+                    'c_r_sa_ea': {
+                        label: 'Center, Radius, Start & End Angles',
+                        note: 'Angles in degrees (0° = +X). Direction flips between CCW and CW.',
+                        primaryIds: ['cx', 'cy'],
+                        fields: [
+                            { id: 'cx', label: 'Center X', type: 'number', ph: '0' },
+                            { id: 'cy', label: 'Center Y', type: 'number', ph: '0' },
+                            { id: 'rad', label: 'Radius (R)', type: 'number', ph: '25' },
+                            { id: 'sa', label: 'Start Ang (°)', type: 'number', ph: '0' },
+                            { id: 'ea', label: 'End Ang (°)', type: 'number', ph: '90' },
+                            { id: 'dir', label: 'Direction', type: 'select', options: [['CCW', 'CCW'], ['CW', 'CW']] }
+                        ],
+                        solve: function () {
+                            var r = needNums(['cx', 'cy', 'rad', 'sa', 'ea']);
+                            if (!r.ok) return r;
+                            var v = r.vals;
+                            if (v.rad <= EPS) return { ok: false, error: 'Radius must be > 0.' };
+                            var dir = getRaw('dir') || 'CCW';
+                            var startA = dir === 'CCW' ? v.sa : v.ea;
+                            var endA = dir === 'CCW' ? v.ea : v.sa;
+                            var endPt = {
+                                x: v.cx + v.rad * Math.cos(norm360(v.ea) * DEG),
+                                y: v.cy + v.rad * Math.sin(norm360(v.ea) * DEG)
+                            };
+                            return buildArcResult(v.cx, v.cy, v.rad, startA, endA, endPt, [], '');
+                        }
+                    },
+                    'c_r_sa_inc': {
+                        label: 'Center, Radius, Start + Included Angle',
+                        note: 'Included angle: positive (+) = CCW, negative (-) = CW.',
+                        primaryIds: ['cx', 'cy'],
+                        fields: [
+                            { id: 'cx', label: 'Center X', type: 'number', ph: '0' },
+                            { id: 'cy', label: 'Center Y', type: 'number', ph: '0' },
+                            { id: 'rad', label: 'Radius (R)', type: 'number', ph: '25' },
+                            { id: 'sa', label: 'Start Ang (°)', type: 'number', ph: '0' },
+                            { id: 'inc', label: 'Included (°)', type: 'number', ph: '135' }
+                        ],
+                        solve: function () {
+                            var r = needNums(['cx', 'cy', 'rad', 'sa', 'inc']);
+                            if (!r.ok) return r;
+                            var v = r.vals;
+                            if (v.rad <= EPS) return { ok: false, error: 'Radius must be > 0.' };
+                            if (Math.abs(v.inc) < EPS || Math.abs(v.inc) >= 360 - EPS) {
+                                return { ok: false, error: 'Included angle must satisfy 0° < |ang| < 360°.' };
+                            }
+                            var ea = v.sa + v.inc;
+                            var startA = v.inc > 0 ? v.sa : ea;
+                            var endA = v.inc > 0 ? ea : v.sa;
+                            var endPt = {
+                                x: v.cx + v.rad * Math.cos(norm360(ea) * DEG),
+                                y: v.cy + v.rad * Math.sin(norm360(ea) * DEG)
+                            };
+                            return buildArcResult(v.cx, v.cy, v.rad, startA, endA, endPt, [], '');
+                        }
+                    },
+                    's_c_e': {
+                        label: 'Start, Center, End',
+                        note: 'AutoCAD S-C-E. Radius = dist(C,S); End sets the ending angle ray.',
+                        primaryIds: ['sx', 'sy'],
+                        fields: [
+                            { id: 'sx', label: 'Start X', type: 'number', ph: '20' },
+                            { id: 'sy', label: 'Start Y', type: 'number', ph: '0' },
+                            { id: 'cx', label: 'Center X', type: 'number', ph: '0' },
+                            { id: 'cy', label: 'Center Y', type: 'number', ph: '0' },
+                            { id: 'ex', label: 'End X', type: 'number', ph: '0' },
+                            { id: 'ey', label: 'End Y', type: 'number', ph: '20' },
+                            { id: 'dir', label: 'Direction', type: 'select', options: [['CCW', 'CCW'], ['CW', 'CW']] }
+                        ],
+                        solve: function () {
+                            var r = needNums(['sx', 'sy', 'cx', 'cy', 'ex', 'ey']);
+                            if (!r.ok) return r;
+                            var v = r.vals;
+                            var rad = hypot(v.sx - v.cx, v.sy - v.cy);
+                            var r2 = hypot(v.ex - v.cx, v.ey - v.cy);
+                            if (rad < EPS || r2 < EPS) return { ok: false, error: 'Start and End must differ from Center.' };
+                            var a1 = angleDeg(v.cx, v.cy, v.sx, v.sy);
+                            var a2 = angleDeg(v.cx, v.cy, v.ex, v.ey);
+                            var dir = getRaw('dir') || 'CCW';
+                            var startA = dir === 'CCW' ? a1 : a2;
+                            var endA = dir === 'CCW' ? a2 : a1;
+                            var endPt = { x: v.cx + rad * Math.cos(a2 * DEG), y: v.cy + rad * Math.sin(a2 * DEG) };
+                            var warnMsg = Math.abs(r2 - rad) > 0.01 ? '(End projected onto R=' + f2(rad) + '; dist was ' + f2(r2) + ')' : '';
+                            return buildArcResult(v.cx, v.cy, rad, startA, endA, endPt, [{ x: v.sx, y: v.sy }, { x: v.ex, y: v.ey }], warnMsg);
+                        }
+                    },
+                    's_c_a': {
+                        label: 'Start, Center, Included Angle',
+                        note: 'Positive angle (+) = CCW, negative (-) = CW.',
+                        primaryIds: ['sx', 'sy'],
+                        fields: [
+                            { id: 'sx', label: 'Start X', type: 'number', ph: '20' },
+                            { id: 'sy', label: 'Start Y', type: 'number', ph: '0' },
+                            { id: 'cx', label: 'Center X', type: 'number', ph: '0' },
+                            { id: 'cy', label: 'Center Y', type: 'number', ph: '0' },
+                            { id: 'inc', label: 'Included (°)', type: 'number', ph: '90' }
+                        ],
+                        solve: function () {
+                            var r = needNums(['sx', 'sy', 'cx', 'cy', 'inc']);
+                            if (!r.ok) return r;
+                            var v = r.vals;
+                            var rad = hypot(v.sx - v.cx, v.sy - v.cy);
+                            if (rad < EPS) return { ok: false, error: 'Start and Center must differ.' };
+                            if (Math.abs(v.inc) < EPS || Math.abs(v.inc) >= 360 - EPS) {
+                                return { ok: false, error: 'Included angle must satisfy 0° < |ang| < 360°.' };
+                            }
+                            var a1 = angleDeg(v.cx, v.cy, v.sx, v.sy);
+                            var a2 = a1 + v.inc;
+                            var startA = v.inc > 0 ? a1 : a2;
+                            var endA = v.inc > 0 ? a2 : a1;
+                            var endPt = { x: v.cx + rad * Math.cos(norm360(a2) * DEG), y: v.cy + rad * Math.sin(norm360(a2) * DEG) };
+                            return buildArcResult(v.cx, v.cy, rad, startA, endA, endPt, [{ x: v.sx, y: v.sy }], '');
+                        }
+                    },
+                    's_c_l': {
+                        label: 'Start, Center, Chord Length',
+                        note: 'AutoCAD S-C-L: positive chord = minor arc (<=180°), negative = major (>180°), CCW.',
+                        primaryIds: ['sx', 'sy'],
+                        fields: [
+                            { id: 'sx', label: 'Start X', type: 'number', ph: '20' },
+                            { id: 'sy', label: 'Start Y', type: 'number', ph: '0' },
+                            { id: 'cx', label: 'Center X', type: 'number', ph: '0' },
+                            { id: 'cy', label: 'Center Y', type: 'number', ph: '0' },
+                            { id: 'chord', label: 'Chord Len (±)', type: 'number', ph: '28.28' }
+                        ],
+                        solve: function () {
+                            var r = needNums(['sx', 'sy', 'cx', 'cy', 'chord']);
+                            if (!r.ok) return r;
+                            var v = r.vals;
+                            var rad = hypot(v.sx - v.cx, v.sy - v.cy);
+                            if (rad < EPS) return { ok: false, error: 'Start and Center must differ.' };
+                            if (Math.abs(v.chord) < EPS) return { ok: false, error: 'Chord length must be non-zero.' };
+                            if (Math.abs(v.chord) > 2 * rad + 1e-6) {
+                                return { ok: false, error: '|Chord| cannot exceed diameter ' + f2(2 * rad) + '.' };
+                            }
+                            var halfAng = Math.asin(Math.min(1, Math.abs(v.chord) / (2 * rad))) * RAD;
+                            var sweep = v.chord > 0 ? 2 * halfAng : 360 - 2 * halfAng;
+                            var a1 = angleDeg(v.cx, v.cy, v.sx, v.sy);
+                            var a2 = norm360(a1 + sweep);
+                            var endPt = { x: v.cx + rad * Math.cos(a2 * DEG), y: v.cy + rad * Math.sin(a2 * DEG) };
+                            return buildArcResult(v.cx, v.cy, rad, a1, a2, endPt, [{ x: v.sx, y: v.sy }], '');
+                        }
+                    },
+                    's_e_r': {
+                        label: 'Start, End, Radius',
+                        note: 'AutoCAD S-E-R: positive R = minor arc (<=180°), negative R = major (>180°), CCW Start to End.',
+                        primaryIds: ['sx', 'sy'],
+                        fields: [
+                            { id: 'sx', label: 'Start X', type: 'number', ph: '20' },
+                            { id: 'sy', label: 'Start Y', type: 'number', ph: '0' },
+                            { id: 'ex', label: 'End X', type: 'number', ph: '0' },
+                            { id: 'ey', label: 'End Y', type: 'number', ph: '20' },
+                            { id: 'rad', label: 'Radius (±R)', type: 'number', ph: '20' }
+                        ],
+                        solve: function () {
+                            var r = needNums(['sx', 'sy', 'ex', 'ey', 'rad']);
+                            if (!r.ok) return r;
+                            var v = r.vals;
+                            var dx = v.ex - v.sx;
+                            var dy = v.ey - v.sy;
+                            var d = hypot(dx, dy);
+                            if (d < EPS) return { ok: false, error: 'Start and End points must differ.' };
+                            var R = Math.abs(v.rad);
+                            if (R < d / 2 - 1e-6) {
+                                return { ok: false, error: '|Radius| must be >= ' + fmt(d / 2, 4) + ' (half chord distance).' };
+                            }
+                            var h = Math.sqrt(Math.max(0, R * R - (d * d) / 4));
+                            var mx = (v.sx + v.ex) / 2;
+                            var my = (v.sy + v.ey) / 2;
+                            var nx = -dy / d;
+                            var ny = dx / d;
+                            var sign = v.rad > 0 ? 1 : -1;
+                            var cx = mx + sign * h * nx;
+                            var cy = my + sign * h * ny;
+                            var a1 = angleDeg(cx, cy, v.sx, v.sy);
+                            var a2 = angleDeg(cx, cy, v.ex, v.ey);
+                            return buildArcResult(cx, cy, R, a1, a2, { x: v.ex, y: v.ey }, [{ x: v.sx, y: v.sy }, { x: v.ex, y: v.ey }], '');
+                        }
+                    },
+                    's_e_a': {
+                        label: 'Start, End, Included Angle',
+                        note: 'Positive included angle (+) = CCW from Start to End; negative (-) = CW.',
+                        primaryIds: ['sx', 'sy'],
+                        fields: [
+                            { id: 'sx', label: 'Start X', type: 'number', ph: '20' },
+                            { id: 'sy', label: 'Start Y', type: 'number', ph: '0' },
+                            { id: 'ex', label: 'End X', type: 'number', ph: '0' },
+                            { id: 'ey', label: 'End Y', type: 'number', ph: '20' },
+                            { id: 'inc', label: 'Included (°)', type: 'number', ph: '90' }
+                        ],
+                        solve: function () {
+                            var r = needNums(['sx', 'sy', 'ex', 'ey', 'inc']);
+                            if (!r.ok) return r;
+                            var v = r.vals;
+                            var dx = v.ex - v.sx;
+                            var dy = v.ey - v.sy;
+                            var d = hypot(dx, dy);
+                            if (d < EPS) return { ok: false, error: 'Start and End points must differ.' };
+                            if (Math.abs(v.inc) < EPS || Math.abs(v.inc) >= 360 - EPS) {
+                                return { ok: false, error: 'Included angle must satisfy 0° < |ang| < 360°.' };
+                            }
+                            var alpha = (Math.abs(v.inc) / 2) * DEG;
+                            var R = (d / 2) / Math.sin(alpha);
+                            var h = (d / 2) * (Math.cos(alpha) / Math.sin(alpha));
+                            var mx = (v.sx + v.ex) / 2;
+                            var my = (v.sy + v.ey) / 2;
+                            var nx = -dy / d;
+                            var ny = dx / d;
+                            var sign = v.inc > 0 ? 1 : -1;
+                            var cx = mx + sign * h * nx;
+                            var cy = my + sign * h * ny;
+                            var a1 = angleDeg(cx, cy, v.sx, v.sy);
+                            var a2 = angleDeg(cx, cy, v.ex, v.ey);
+                            var startA = v.inc > 0 ? a1 : a2;
+                            var endA = v.inc > 0 ? a2 : a1;
+                            return buildArcResult(cx, cy, R, startA, endA, { x: v.ex, y: v.ey }, [{ x: v.sx, y: v.sy }, { x: v.ex, y: v.ey }], '');
+                        }
+                    },
+                    's_e_d': {
+                        label: 'Start, End, Start Direction',
+                        note: 'Tangent direction angle (°) leaving Start point toward End point.',
+                        primaryIds: ['sx', 'sy'],
+                        fields: [
+                            { id: 'sx', label: 'Start X', type: 'number', ph: '20' },
+                            { id: 'sy', label: 'Start Y', type: 'number', ph: '0' },
+                            { id: 'ex', label: 'End X', type: 'number', ph: '0' },
+                            { id: 'ey', label: 'End Y', type: 'number', ph: '20' },
+                            { id: 'dirAng', label: 'Start Dir (°)', type: 'number', ph: '90' }
+                        ],
+                        solve: function () {
+                            var r = needNums(['sx', 'sy', 'ex', 'ey', 'dirAng']);
+                            if (!r.ok) return r;
+                            var v = r.vals;
+                            var dx = v.ex - v.sx;
+                            var dy = v.ey - v.sy;
+                            var d2 = dx * dx + dy * dy;
+                            if (d2 < EPS * EPS) return { ok: false, error: 'Start and End points must differ.' };
+                            var tx = Math.cos(v.dirAng * DEG);
+                            var ty = Math.sin(v.dirAng * DEG);
+                            var cross = tx * dy - ty * dx;
+                            if (Math.abs(cross) < 1e-8) {
+                                return { ok: false, error: 'End point lies directly along tangent line — no finite arc.' };
+                            }
+                            var k = d2 / (2 * cross);
+                            var cx = v.sx + k * (-ty);
+                            var cy = v.sy + k * tx;
+                            var R = Math.abs(k);
+                            var a1 = angleDeg(cx, cy, v.sx, v.sy);
+                            var a2 = angleDeg(cx, cy, v.ex, v.ey);
+                            var startA = k > 0 ? a1 : a2;
+                            var endA = k > 0 ? a2 : a1;
+                            return buildArcResult(cx, cy, R, startA, endA, { x: v.ex, y: v.ey }, [{ x: v.sx, y: v.sy }, { x: v.ex, y: v.ey }], '');
+                        }
+                    }
+                }
+            },
+
+            POINT: {
+                label: 'Point',
+                methodOrder: ['xy', 'polar'],
+                methods: {
+                    'xy': {
+                        label: 'XY Coordinate',
+                        note: 'Exported as DXF POINT with $PDMODE=35 (circle + cross in AutoCAD).',
+                        primaryIds: ['x', 'y'],
+                        fields: [
+                            { id: 'x', label: 'X', type: 'number', ph: '0' },
+                            { id: 'y', label: 'Y', type: 'number', ph: '0' }
+                        ],
+                        solve: function () {
+                            var r = needNums(['x', 'y']);
+                            if (!r.ok) return r;
+                            var v = r.vals;
+                            return {
+                                ok: true,
+                                entity: { kind: 'POINT', x: v.x, y: v.y },
+                                refPts: [{ x: v.x, y: v.y }],
+                                lastPt: { x: v.x, y: v.y },
+                                info: 'Point at (' + f2(v.x) + ', ' + f2(v.y) + ')',
+                                summary: '(' + f2(v.x) + ',' + f2(v.y) + ')'
+                            };
+                        }
+                    },
+                    'polar': {
+                        label: 'Polar Offset from Base',
+                        note: 'Places point at distance & angle (° CCW from +X) from base XY.',
+                        primaryIds: ['bx', 'by'],
+                        fields: [
+                            { id: 'bx', label: 'Base X', type: 'number', ph: '0' },
+                            { id: 'by', label: 'Base Y', type: 'number', ph: '0' },
+                            { id: 'dist', label: 'Distance', type: 'number', ph: '25' },
+                            { id: 'ang', label: 'Angle (°)', type: 'number', ph: '30' }
+                        ],
+                        solve: function () {
+                            var r = needNums(['bx', 'by', 'dist', 'ang']);
+                            if (!r.ok) return r;
+                            var v = r.vals;
+                            var x = v.bx + v.dist * Math.cos(v.ang * DEG);
+                            var y = v.by + v.dist * Math.sin(v.ang * DEG);
+                            return {
+                                ok: true,
+                                entity: { kind: 'POINT', x: x, y: y },
+                                refPts: [{ x: v.bx, y: v.by }, { x: x, y: y }],
+                                lastPt: { x: x, y: y },
+                                info: 'Point at (' + f2(x) + ', ' + f2(y) + ')',
+                                summary: '(' + f2(x) + ',' + f2(y) + ') [polar]'
+                            };
+                        }
+                    }
+                }
+            },
+
+            RECTANGLE: {
+                label: 'Rectangle',
+                methodOrder: ['2c', 'bl_wh', 'c_wh'],
+                methods: {
+                    '2c': {
+                        label: 'Two Opposite Corners',
+                        note: 'Exported as closed R12 POLYLINE.',
+                        primaryIds: ['x1', 'y1'],
+                        fields: [
+                            { id: 'x1', label: 'Corner 1 X', type: 'number', ph: '0' },
+                            { id: 'y1', label: 'Corner 1 Y', type: 'number', ph: '0' },
+                            { id: 'x2', label: 'Corner 2 X', type: 'number', ph: '60' },
+                            { id: 'y2', label: 'Corner 2 Y', type: 'number', ph: '40' }
+                        ],
+                        solve: function () {
+                            var r = needNums(['x1', 'y1', 'x2', 'y2']);
+                            if (!r.ok) return r;
+                            var v = r.vals;
+                            var w = Math.abs(v.x2 - v.x1);
+                            var h = Math.abs(v.y2 - v.y1);
+                            if (w < EPS || h < EPS) return { ok: false, error: 'Width and height must be non-zero.' };
+                            var pts = [
+                                { x: v.x1, y: v.y1 },
+                                { x: v.x2, y: v.y1 },
+                                { x: v.x2, y: v.y2 },
+                                { x: v.x1, y: v.y2 }
+                            ];
+                            return {
+                                ok: true,
+                                entity: { kind: 'POLYLINE', pts: pts, closed: true },
+                                refPts: pts,
+                                lastPt: { x: v.x2, y: v.y2 },
+                                info: 'W=' + f2(w) + ' x H=' + f2(h) + '  Area=' + f2(w * h),
+                                summary: f2(w) + 'x' + f2(h) + ' from (' + f2(v.x1) + ',' + f2(v.y1) + ')'
+                            };
+                        }
+                    },
+                    'bl_wh': {
+                        label: 'Bottom-Left + W x H (+ Rot)',
+                        note: 'Anchor at bottom-left corner, optional CCW rotation (°).',
+                        primaryIds: ['x', 'y'],
+                        fields: [
+                            { id: 'x', label: 'Anchor X', type: 'number', ph: '0' },
+                            { id: 'y', label: 'Anchor Y', type: 'number', ph: '0' },
+                            { id: 'w', label: 'Width (W)', type: 'number', ph: '60' },
+                            { id: 'h', label: 'Height (H)', type: 'number', ph: '40' },
+                            { id: 'rot', label: 'Rot (°)', type: 'number', ph: '0' }
+                        ],
+                        solve: function () {
+                            var r = needNums(['x', 'y', 'w', 'h']);
+                            if (!r.ok) return r;
+                            var rot = optNum('rot', 0);
+                            if (!isFin(rot)) return { ok: false, error: 'Invalid rotation angle.' };
+                            var v = r.vals;
+                            if (v.w <= EPS || v.h <= EPS) return { ok: false, error: 'Width and height must be > 0.' };
+                            var c = Math.cos(rot * DEG);
+                            var s = Math.sin(rot * DEG);
+                            function xf(lx, ly) { return { x: v.x + lx * c - ly * s, y: v.y + lx * s + ly * c }; }
+                            var pts = [xf(0, 0), xf(v.w, 0), xf(v.w, v.h), xf(0, v.h)];
+                            return {
+                                ok: true,
+                                entity: { kind: 'POLYLINE', pts: pts, closed: true },
+                                refPts: [{ x: v.x, y: v.y }],
+                                lastPt: { x: v.x, y: v.y },
+                                info: 'W=' + f2(v.w) + ' x H=' + f2(v.h) + '  Rot=' + f2(rot) + '°',
+                                summary: f2(v.w) + 'x' + f2(v.h) + ' @(' + f2(v.x) + ',' + f2(v.y) + ')' + (rot ? ' ang=' + f2(rot) + '°' : '')
+                            };
+                        }
+                    },
+                    'c_wh': {
+                        label: 'Center + W x H (+ Rot)',
+                        note: 'Centered at (CX, CY), optional CCW rotation (°).',
+                        primaryIds: ['cx', 'cy'],
+                        fields: [
+                            { id: 'cx', label: 'Center X', type: 'number', ph: '0' },
+                            { id: 'cy', label: 'Center Y', type: 'number', ph: '0' },
+                            { id: 'w', label: 'Width (W)', type: 'number', ph: '60' },
+                            { id: 'h', label: 'Height (H)', type: 'number', ph: '40' },
+                            { id: 'rot', label: 'Rot (°)', type: 'number', ph: '0' }
+                        ],
+                        solve: function () {
+                            var r = needNums(['cx', 'cy', 'w', 'h']);
+                            if (!r.ok) return r;
+                            var rot = optNum('rot', 0);
+                            if (!isFin(rot)) return { ok: false, error: 'Invalid rotation angle.' };
+                            var v = r.vals;
+                            if (v.w <= EPS || v.h <= EPS) return { ok: false, error: 'Width and height must be > 0.' };
+                            var c = Math.cos(rot * DEG);
+                            var s = Math.sin(rot * DEG);
+                            var hw = v.w / 2;
+                            var hh = v.h / 2;
+                            function xf(lx, ly) { return { x: v.cx + lx * c - ly * s, y: v.cy + lx * s + ly * c }; }
+                            var pts = [xf(-hw, -hh), xf(hw, -hh), xf(hw, hh), xf(-hw, hh)];
+                            return {
+                                ok: true,
+                                entity: { kind: 'POLYLINE', pts: pts, closed: true },
+                                refPts: [{ x: v.cx, y: v.cy, mark: 'center' }],
+                                lastPt: { x: v.cx, y: v.cy },
+                                info: 'W=' + f2(v.w) + ' x H=' + f2(v.h) + '  C(' + f2(v.cx) + ', ' + f2(v.cy) + ')  Rot=' + f2(rot) + '°',
+                                summary: f2(v.w) + 'x' + f2(v.h) + ' C(' + f2(v.cx) + ',' + f2(v.cy) + ')' + (rot ? ' ang=' + f2(rot) + '°' : '')
+                            };
+                        }
+                    }
+                }
+            },
+
+            POLYGON: {
+                label: 'Polygon',
+                methodOrder: ['inscribed', 'circumscribed', 'side'],
+                methods: {
+                    'inscribed': {
+                        label: 'Center, Inscribed Radius',
+                        note: 'Vertices lie on circle of radius R. Exported as closed R12 POLYLINE.',
+                        primaryIds: ['cx', 'cy'],
+                        fields: [
+                            { id: 'cx', label: 'Center X', type: 'number', ph: '0' },
+                            { id: 'cy', label: 'Center Y', type: 'number', ph: '0' },
+                            { id: 'sides', label: 'Sides (N)', type: 'number', ph: '6', def: '6' },
+                            { id: 'rad', label: 'Radius (R)', type: 'number', ph: '25' },
+                            { id: 'rot', label: 'Rot (°)', type: 'number', ph: '0' }
+                        ],
+                        solve: function () {
+                            var r = needNums(['cx', 'cy', 'sides', 'rad']);
+                            if (!r.ok) return r;
+                            var rot = optNum('rot', 0);
+                            if (!isFin(rot)) return { ok: false, error: 'Invalid rotation angle.' };
+                            var v = r.vals;
+                            var n = Math.round(v.sides);
+                            if (n < 3 || n > 256) return { ok: false, error: 'Sides must be between 3 and 256.' };
+                            if (v.rad <= EPS) return { ok: false, error: 'Radius must be > 0.' };
+                            var warn = Math.abs(v.sides - n) > 1e-6;
+                            var pts = [];
+                            for (var i = 0; i < n; i++) {
+                                var a = (rot + i * (360 / n)) * DEG;
+                                pts.push({ x: v.cx + v.rad * Math.cos(a), y: v.cy + v.rad * Math.sin(a) });
+                            }
+                            var sideLen = 2 * v.rad * Math.sin(Math.PI / n);
+                            return {
+                                ok: true,
+                                entity: { kind: 'POLYLINE', pts: pts, closed: true },
+                                refPts: [{ x: v.cx, y: v.cy, mark: 'center' }],
+                                lastPt: { x: v.cx, y: v.cy },
+                                warn: warn,
+                                info: n + '-gon  R=' + f2(v.rad) + ' (inscribed)  Side=' + f2(sideLen) + (warn ? '  (sides rounded to ' + n + ')' : ''),
+                                summary: n + '-gon C(' + f2(v.cx) + ',' + f2(v.cy) + ') R=' + f2(v.rad) + ' (in)'
+                            };
+                        }
+                    },
+                    'circumscribed': {
+                        label: 'Center, Circumscribed (Across Flats/2)',
+                        note: 'Flat edges tangent to circle of radius R (R = across-flats / 2).',
+                        primaryIds: ['cx', 'cy'],
+                        fields: [
+                            { id: 'cx', label: 'Center X', type: 'number', ph: '0' },
+                            { id: 'cy', label: 'Center Y', type: 'number', ph: '0' },
+                            { id: 'sides', label: 'Sides (N)', type: 'number', ph: '6', def: '6' },
+                            { id: 'rad', label: 'Apothem (R)', type: 'number', ph: '20' },
+                            { id: 'rot', label: 'Rot (°)', type: 'number', ph: '0' }
+                        ],
+                        solve: function () {
+                            var r = needNums(['cx', 'cy', 'sides', 'rad']);
+                            if (!r.ok) return r;
+                            var rot = optNum('rot', 0);
+                            if (!isFin(rot)) return { ok: false, error: 'Invalid rotation angle.' };
+                            var v = r.vals;
+                            var n = Math.round(v.sides);
+                            if (n < 3 || n > 256) return { ok: false, error: 'Sides must be between 3 and 256.' };
+                            if (v.rad <= EPS) return { ok: false, error: 'Radius must be > 0.' };
+                            var warn = Math.abs(v.sides - n) > 1e-6;
+                            var rv = v.rad / Math.cos(Math.PI / n);
+                            var pts = [];
+                            for (var i = 0; i < n; i++) {
+                                var a = (rot + (i + 0.5) * (360 / n)) * DEG;
+                                pts.push({ x: v.cx + rv * Math.cos(a), y: v.cy + rv * Math.sin(a) });
+                            }
+                            return {
+                                ok: true,
+                                entity: { kind: 'POLYLINE', pts: pts, closed: true },
+                                refPts: [{ x: v.cx, y: v.cy, mark: 'center' }],
+                                lastPt: { x: v.cx, y: v.cy },
+                                warn: warn,
+                                info: n + '-gon  AF=' + f2(v.rad * 2) + '  Outer R=' + f2(rv) + (warn ? '  (sides rounded to ' + n + ')' : ''),
+                                summary: n + '-gon C(' + f2(v.cx) + ',' + f2(v.cy) + ') AF=' + f2(v.rad * 2)
+                            };
+                        }
+                    },
+                    'side': {
+                        label: 'Center, Side Length',
+                        note: 'Regular N-gon with exact edge length.',
+                        primaryIds: ['cx', 'cy'],
+                        fields: [
+                            { id: 'cx', label: 'Center X', type: 'number', ph: '0' },
+                            { id: 'cy', label: 'Center Y', type: 'number', ph: '0' },
+                            { id: 'sides', label: 'Sides (N)', type: 'number', ph: '6', def: '6' },
+                            { id: 'slen', label: 'Side Length', type: 'number', ph: '20' },
+                            { id: 'rot', label: 'Rot (°)', type: 'number', ph: '0' }
+                        ],
+                        solve: function () {
+                            var r = needNums(['cx', 'cy', 'sides', 'slen']);
+                            if (!r.ok) return r;
+                            var rot = optNum('rot', 0);
+                            if (!isFin(rot)) return { ok: false, error: 'Invalid rotation angle.' };
+                            var v = r.vals;
+                            var n = Math.round(v.sides);
+                            if (n < 3 || n > 256) return { ok: false, error: 'Sides must be between 3 and 256.' };
+                            if (v.slen <= EPS) return { ok: false, error: 'Side length must be > 0.' };
+                            var warn = Math.abs(v.sides - n) > 1e-6;
+                            var rv = v.slen / (2 * Math.sin(Math.PI / n));
+                            var pts = [];
+                            for (var i = 0; i < n; i++) {
+                                var a = (rot + i * (360 / n)) * DEG;
+                                pts.push({ x: v.cx + rv * Math.cos(a), y: v.cy + rv * Math.sin(a) });
+                            }
+                            return {
+                                ok: true,
+                                entity: { kind: 'POLYLINE', pts: pts, closed: true },
+                                refPts: [{ x: v.cx, y: v.cy, mark: 'center' }],
+                                lastPt: { x: v.cx, y: v.cy },
+                                warn: warn,
+                                info: n + '-gon  Side=' + f2(v.slen) + '  Outer R=' + f2(rv) + (warn ? '  (sides rounded to ' + n + ')' : ''),
+                                summary: n + '-gon C(' + f2(v.cx) + ',' + f2(v.cy) + ') S=' + f2(v.slen)
+                            };
+                        }
+                    }
+                }
+            },
+
+            SLOT: {
+                label: 'Slot / Obround',
+                methodOrder: ['overall', 'c2c'],
+                methods: {
+                    'overall': {
+                        label: 'Center, Overall Len x Width',
+                        note: 'Exported as 2 LINE + 2 ARC DXF entities for clean CAM/AutoCAD support.',
+                        primaryIds: ['cx', 'cy'],
+                        fields: [
+                            { id: 'cx', label: 'Center X', type: 'number', ph: '0' },
+                            { id: 'cy', label: 'Center Y', type: 'number', ph: '0' },
+                            { id: 'len', label: 'Overall Len', type: 'number', ph: '50' },
+                            { id: 'wid', label: 'Width (\u00d8)', type: 'number', ph: '16' },
+                            { id: 'rot', label: 'Angle (°)', type: 'number', ph: '0' }
+                        ],
+                        solve: function () {
+                            var r = needNums(['cx', 'cy', 'len', 'wid']);
+                            if (!r.ok) return r;
+                            var rot = optNum('rot', 0);
+                            if (!isFin(rot)) return { ok: false, error: 'Invalid angle.' };
+                            var v = r.vals;
+                            if (v.wid <= EPS) return { ok: false, error: 'Width must be > 0.' };
+                            var c2c = v.len - v.wid;
+                            if (c2c <= EPS) return { ok: false, error: 'Overall length must be > Width (use Circle if equal).' };
+                            return {
+                                ok: true,
+                                entity: { kind: 'SLOT', cx: v.cx, cy: v.cy, c2c: c2c, r: v.wid / 2, rot: rot },
+                                refPts: [{ x: v.cx, y: v.cy, mark: 'center' }],
+                                lastPt: { x: v.cx, y: v.cy },
+                                info: 'Overall=' + f2(v.len) + '  C-to-C=' + f2(c2c) + '  W=' + f2(v.wid) + '  ang=' + f2(rot) + '°',
+                                summary: 'C(' + f2(v.cx) + ',' + f2(v.cy) + ') ' + f2(v.len) + 'x' + f2(v.wid) + ' ang=' + f2(rot) + '°'
+                            };
+                        }
+                    },
+                    'c2c': {
+                        label: 'Center, C-to-C Len x Width',
+                        note: 'Center-to-center distance between the two end arcs.',
+                        primaryIds: ['cx', 'cy'],
+                        fields: [
+                            { id: 'cx', label: 'Center X', type: 'number', ph: '0' },
+                            { id: 'cy', label: 'Center Y', type: 'number', ph: '0' },
+                            { id: 'c2c', label: 'C-to-C Len', type: 'number', ph: '34' },
+                            { id: 'wid', label: 'Width (\u00d8)', type: 'number', ph: '16' },
+                            { id: 'rot', label: 'Angle (°)', type: 'number', ph: '0' }
+                        ],
+                        solve: function () {
+                            var r = needNums(['cx', 'cy', 'c2c', 'wid']);
+                            if (!r.ok) return r;
+                            var rot = optNum('rot', 0);
+                            if (!isFin(rot)) return { ok: false, error: 'Invalid angle.' };
+                            var v = r.vals;
+                            if (v.wid <= EPS || v.c2c <= EPS) return { ok: false, error: 'C-to-C length and Width must be > 0.' };
+                            return {
+                                ok: true,
+                                entity: { kind: 'SLOT', cx: v.cx, cy: v.cy, c2c: v.c2c, r: v.wid / 2, rot: rot },
+                                refPts: [{ x: v.cx, y: v.cy, mark: 'center' }],
+                                lastPt: { x: v.cx, y: v.cy },
+                                info: 'Overall=' + f2(v.c2c + v.wid) + '  C-to-C=' + f2(v.c2c) + '  W=' + f2(v.wid) + '  ang=' + f2(rot) + '°',
+                                summary: 'C(' + f2(v.cx) + ',' + f2(v.cy) + ') c2c=' + f2(v.c2c) + ' W=' + f2(v.wid) + ' ang=' + f2(rot) + '°'
+                            };
+                        }
+                    }
+                }
+            },
+
+            POLYLINE: {
+                label: 'Polyline',
+                methodOrder: ['list'],
+                methods: {
+                    'list': {
+                        label: 'Multi-Point List (X, Y per line)',
+                        note: 'Paste X,Y pairs separated by comma, space, or tab. Exported as R12 POLYLINE.',
+                        primaryIds: [],
+                        fields: [
+                            { id: 'ptsText', label: 'Vertices (one "X, Y" pair per line)', type: 'textarea', ph: '0, 0\n40, 0\n40, 25\n15, 25\n0, 10', spanFull: true },
+                            { id: 'closed', label: 'Close polyline (connect last point to first)', type: 'checkbox', spanFull: true }
+                        ],
+                        solve: function () {
+                            var raw = trimStr(getRaw('ptsText'));
+                            if (!raw) return { ok: false, incomplete: true, anyFilled: false };
+                            var rawLines = raw.split(/\r?\n/);
+                            var pts = [];
+                            var nonEmptyCount = 0;
+                            for (var i = 0; i < rawLines.length; i++) {
+                                var line = trimStr(rawLines[i]);
+                                if (!line) continue;
+                                nonEmptyCount++;
+                                var parts = line.split(/[,\s;]+/);
+                                var cleaned = [];
+                                for (var j = 0; j < parts.length; j++) {
+                                    if (parts[j]) cleaned.push(parts[j]);
+                                }
+                                if (cleaned.length < 2) {
+                                    return { ok: false, error: 'Line ' + nonEmptyCount + ': expected "X, Y" pair ("' + line + '").' };
+                                }
+                                var x = Number(cleaned[0]);
+                                var y = Number(cleaned[1]);
+                                if (!isFin(x) || !isFin(y)) {
+                                    return { ok: false, error: 'Line ' + nonEmptyCount + ': invalid number ("' + line + '").' };
+                                }
+                                pts.push({ x: x, y: y });
+                            }
+                            if (pts.length < 2) return { ok: false, error: 'Enter at least 2 valid coordinate points.' };
+                            var closed = isChecked('closed');
+                            if (closed && pts.length < 3) return { ok: false, error: 'Closed polyline requires at least 3 points.' };
+                            return {
+                                ok: true,
+                                entity: { kind: 'POLYLINE', pts: pts, closed: closed },
+                                refPts: pts,
+                                lastPt: pts[pts.length - 1],
+                                info: pts.length + ' vertices (' + (closed ? 'closed' : 'open') + ')',
+                                summary: pts.length + ' pts (' + (closed ? 'closed' : 'open') + ')'
+                            };
+                        }
+                    }
+                }
+            },
+
+            ELLIPSE: {
+                label: 'Ellipse',
+                methodOrder: ['crxry'],
+                methods: {
+                    'crxry': {
+                        label: 'Center, Rx, Ry (as R12 Polyline)',
+                        note: 'Approximated as a closed R12 POLYLINE so AC1009 compatibility stays clean.',
+                        primaryIds: ['cx', 'cy'],
+                        fields: [
+                            { id: 'cx', label: 'Center X', type: 'number', ph: '0' },
+                            { id: 'cy', label: 'Center Y', type: 'number', ph: '0' },
+                            { id: 'rx', label: 'Semi-Axis Rx', type: 'number', ph: '35' },
+                            { id: 'ry', label: 'Semi-Axis Ry', type: 'number', ph: '20' },
+                            { id: 'rot', label: 'Rot (°)', type: 'number', ph: '0' },
+                            { id: 'segs', label: 'Segments', type: 'number', ph: '64', def: '64' }
+                        ],
+                        solve: function () {
+                            var r = needNums(['cx', 'cy', 'rx', 'ry']);
+                            if (!r.ok) return r;
+                            var rot = optNum('rot', 0);
+                            if (!isFin(rot)) return { ok: false, error: 'Invalid rotation angle.' };
+                            var segsRaw = optNum('segs', 64);
+                            var segs = isFin(segsRaw) ? Math.round(segsRaw) : 64;
+                            segs = Math.max(12, Math.min(360, segs));
+                            var v = r.vals;
+                            if (v.rx <= EPS || v.ry <= EPS) return { ok: false, error: 'Rx and Ry must be > 0.' };
+                            var c = Math.cos(rot * DEG);
+                            var s = Math.sin(rot * DEG);
+                            var pts = [];
+                            for (var i = 0; i < segs; i++) {
+                                var t = (2 * Math.PI * i) / segs;
+                                var lx = v.rx * Math.cos(t);
+                                var ly = v.ry * Math.sin(t);
+                                pts.push({ x: v.cx + lx * c - ly * s, y: v.cy + lx * s + ly * c });
+                            }
+                            return {
+                                ok: true,
+                                entity: { kind: 'POLYLINE', pts: pts, closed: true },
+                                refPts: [{ x: v.cx, y: v.cy, mark: 'center' }],
+                                lastPt: { x: v.cx, y: v.cy },
+                                info: 'Rx=' + f2(v.rx) + ', Ry=' + f2(v.ry) + ', Rot=' + f2(rot) + '° (' + segs + ' segs)',
+                                summary: 'C(' + f2(v.cx) + ',' + f2(v.cy) + ') Rx=' + f2(v.rx) + ' Ry=' + f2(v.ry)
+                            };
+                        }
+                    }
+                }
+            },
+
+            TEXT: {
+                label: 'Text',
+                methodOrder: ['basic'],
+                methods: {
+                    'basic': {
+                        label: 'Insertion Point, Height, Angle',
+                        note: 'Single-line R12 DXF TEXT entity (newlines stripped automatically).',
+                        primaryIds: ['tx', 'ty'],
+                        fields: [
+                            { id: 'tx', label: 'Insert X', type: 'number', ph: '0' },
+                            { id: 'ty', label: 'Insert Y', type: 'number', ph: '0' },
+                            { id: 'th', label: 'Height', type: 'number', ph: '5', def: '5' },
+                            { id: 'rot', label: 'Rot (°)', type: 'number', ph: '0' },
+                            { id: 'str', label: 'Text String', type: 'text', ph: 'PART-01', spanFull: true }
+                        ],
+                        solve: function () {
+                            var rawStr = trimStr(getRaw('str').replace(/[\r\n]+/g, ' '));
+                            var r = needNums(['tx', 'ty', 'th']);
+                            if (!r.ok) return { ok: false, incomplete: true, anyFilled: r.anyFilled || Boolean(rawStr) };
+                            if (!rawStr) return { ok: false, incomplete: true, anyFilled: true };
+                            var rot = optNum('rot', 0);
+                            if (!isFin(rot)) return { ok: false, error: 'Invalid rotation angle.' };
+                            if (r.vals.th <= EPS) return { ok: false, error: 'Text height must be > 0.' };
+                            return {
+                                ok: true,
+                                entity: { kind: 'TEXT', x: r.vals.tx, y: r.vals.ty, height: r.vals.th, rot: rot, text: rawStr },
+                                refPts: [{ x: r.vals.tx, y: r.vals.ty }],
+                                lastPt: { x: r.vals.tx, y: r.vals.ty },
+                                info: '"' + rawStr + '" H=' + f2(r.vals.th) + ' ang=' + f2(rot) + '°',
+                                summary: '"' + rawStr + '" @(' + f2(r.vals.tx) + ',' + f2(r.vals.ty) + ') H=' + f2(r.vals.th)
+                            };
+                        }
+                    }
+                }
+            }
+        };
+
+        // --- DXF IMPORT PARSER ---
+        function cleanMText(raw) {
+            var s = String(raw || '');
+            s = s.replace(/\\P/g, ' ');
+            s = s.replace(/\\[A-Za-z][^;]*;/g, '');
+            s = s.replace(/[{}]/g, '');
+            return trimStr(s.replace(/[\r\n]+/g, ' '));
+        }
+
+        function parseDXF(text) {
+            if (!text || typeof text !== 'string') {
+                return { ok: false, error: 'File appears to be empty.' };
+            }
+            if (text.indexOf('AutoCAD Binary DXF') === 0) {
+                return { ok: false, error: 'Binary DXF is not supported. Re-save or export as ASCII DXF.' };
+            }
+
+            var rawLines = text.split(/\r\n|\r|\n/);
+            var section = '';
+            var inTable = '';
+            var expectSection = false;
+            var expectTable = false;
+            var curLayer = null;
+            var parsedLayerColors = {};
+            var curEnt = null;
+            var curVertex = null;
+            var curLwV = null;
+            var imported = [];
+            var typeCounts = {};
+            var skippedCounts = {};
+            var skippedTotal = 0;
+
+            function addCount(map, key) {
+                map[key] = (map[key] || 0) + 1;
+            }
+
+            function numVal(str) {
+                var n = Number(trimStr(str));
+                return isFin(n) ? n : NaN;
+            }
+
+            function flushLayer() {
+                if (curLayer && curLayer.name) {
+                    var ln = sanitizeLayer(curLayer.name);
+                    parsedLayerColors[ln] = (curLayer.color > 0 && curLayer.color <= 255) ? curLayer.color : 7;
+                }
+                curLayer = null;
+            }
+
+            function finalizeEntity(ent) {
+                if (!ent || !ent.type) return;
+                var t = ent.type;
+                var layer = sanitizeLayer(ent.layer || '0');
+                var color = (isFin(ent.color) && ent.color >= 0 && ent.color <= 256) ? ent.color : 256;
+
+                if (t === 'LINE') {
+                    if (isFin(ent.x1) && isFin(ent.y1) && isFin(ent.x2) && isFin(ent.y2)) {
+                        var len = hypot(ent.x2 - ent.x1, ent.y2 - ent.y1);
+                        if (len > EPS) {
+                            imported.push({
+                                kind: 'LINE', x1: ent.x1, y1: ent.y1, x2: ent.x2, y2: ent.y2,
+                                layer: layer, color: color, typeLabel: 'Line',
+                                summary: '(' + f2(ent.x1) + ',' + f2(ent.y1) + ')\u2192(' + f2(ent.x2) + ',' + f2(ent.y2) + ') L=' + f2(len)
+                            });
+                            addCount(typeCounts, 'LINE');
+                            return;
+                        }
+                    }
+                    addCount(skippedCounts, t); skippedTotal++;
+                } else if (t === 'POINT') {
+                    if (isFin(ent.x1) && isFin(ent.y1)) {
+                        imported.push({
+                            kind: 'POINT', x: ent.x1, y: ent.y1,
+                            layer: layer, color: color, typeLabel: 'Point',
+                            summary: '(' + f2(ent.x1) + ',' + f2(ent.y1) + ')'
+                        });
+                        addCount(typeCounts, 'POINT');
+                        return;
+                    }
+                    addCount(skippedCounts, t); skippedTotal++;
+                } else if (t === 'CIRCLE') {
+                    if (isFin(ent.x1) && isFin(ent.y1) && isFin(ent.r) && ent.r > EPS) {
+                        imported.push({
+                            kind: 'CIRCLE', cx: ent.x1, cy: ent.y1, r: ent.r,
+                            layer: layer, color: color, typeLabel: 'Circle',
+                            summary: 'C(' + f2(ent.x1) + ',' + f2(ent.y1) + ') R=' + f2(ent.r)
+                        });
+                        addCount(typeCounts, 'CIRCLE');
+                        return;
+                    }
+                    addCount(skippedCounts, t); skippedTotal++;
+                } else if (t === 'ARC') {
+                    if (isFin(ent.x1) && isFin(ent.y1) && isFin(ent.r) && ent.r > EPS && isFin(ent.sa) && isFin(ent.ea)) {
+                        var rawDiff = Math.abs(ent.ea - ent.sa);
+                        if (rawDiff >= 359.999) {
+                            imported.push({
+                                kind: 'CIRCLE', cx: ent.x1, cy: ent.y1, r: ent.r,
+                                layer: layer, color: color, typeLabel: 'Circle',
+                                summary: 'C(' + f2(ent.x1) + ',' + f2(ent.y1) + ') R=' + f2(ent.r) + ' [full arc]'
+                            });
+                            addCount(typeCounts, 'CIRCLE');
+                            return;
+                        }
+                        var sa = norm360(ent.sa);
+                        var ea = norm360(ent.ea);
+                        var sweep = ccwSweep(sa, ea);
+                        if (sweep > 1e-6 && sweep < 360 - 1e-6) {
+                            imported.push({
+                                kind: 'ARC', cx: ent.x1, cy: ent.y1, r: ent.r, startAngle: sa, endAngle: ea,
+                                layer: layer, color: color, typeLabel: 'Arc',
+                                summary: 'C(' + f2(ent.x1) + ',' + f2(ent.y1) + ') R=' + f2(ent.r) + ' ' + f2(sa) + '°\u2192' + f2(ea) + '°'
+                            });
+                            addCount(typeCounts, 'ARC');
+                            return;
+                        }
+                    }
+                    addCount(skippedCounts, t); skippedTotal++;
+                } else if (t === 'POLYLINE' || t === 'LWPOLYLINE') {
+                    if (t === 'POLYLINE' && ((ent.flag & 16) || (ent.flag & 64))) {
+                        addCount(skippedCounts, 'MESH'); skippedTotal++;
+                        return;
+                    }
+                    var pts = [];
+                    var hasBulge = false;
+                    for (var pi = 0; pi < ent.verts.length; pi++) {
+                        var vtx = ent.verts[pi];
+                        if (t === 'POLYLINE' && (vtx.flag & 16)) continue;
+                        if (isFin(vtx.x) && isFin(vtx.y)) {
+                            var pv = { x: vtx.x, y: vtx.y };
+                            if (isFin(vtx.bulge) && Math.abs(vtx.bulge) > 1e-7) {
+                                pv.bulge = vtx.bulge;
+                                hasBulge = true;
+                            }
+                            pts.push(pv);
+                        }
+                    }
+                    var isClosed = Boolean(ent.flag & 1);
+                    if (isClosed && pts.length > 2) {
+                        var first = pts[0];
+                        var last = pts[pts.length - 1];
+                        if (hypot(last.x - first.x, last.y - first.y) < 1e-8 && !last.bulge) {
+                            pts.pop();
+                        }
+                    }
+                    if (pts.length >= 2) {
+                        imported.push({
+                            kind: 'POLYLINE', pts: pts, closed: isClosed,
+                            layer: layer, color: color, typeLabel: 'Polyline',
+                            summary: pts.length + ' pts (' + (isClosed ? 'closed' : 'open') + (hasBulge ? ', arcs' : '') + ')'
+                        });
+                        addCount(typeCounts, t);
+                        return;
+                    }
+                    addCount(skippedCounts, t); skippedTotal++;
+                } else if (t === 'ELLIPSE') {
+                    if (isFin(ent.x1) && isFin(ent.y1) && isFin(ent.x2) && isFin(ent.y2) && isFin(ent.ratio) && ent.ratio > EPS) {
+                        var majLen = hypot(ent.x2, ent.y2);
+                        if (majLen > EPS) {
+                            var t1 = isFin(ent.sp) ? ent.sp : 0;
+                            var t2 = isFin(ent.ep) ? ent.ep : (Math.PI * 2);
+                            var sw = t2 - t1;
+                            if (sw <= 1e-7) sw += Math.PI * 2;
+                            var full = Math.abs(sw - Math.PI * 2) < 1e-4;
+                            var segs = Math.max(12, Math.min(72, Math.round(64 * (sw / (Math.PI * 2)))));
+                            var vx = -ent.y2 * ent.ratio;
+                            var vy = ent.x2 * ent.ratio;
+                            var epts = [];
+                            var limit = full ? segs : segs + 1;
+                            for (var ei = 0; ei < limit; ei++) {
+                                var tt = t1 + sw * (ei / segs);
+                                var ct = Math.cos(tt);
+                                var st = Math.sin(tt);
+                                epts.push({
+                                    x: ent.x1 + ent.x2 * ct + vx * st,
+                                    y: ent.y1 + ent.y2 * ct + vy * st
+                                });
+                            }
+                            imported.push({
+                                kind: 'POLYLINE', pts: epts, closed: full,
+                                layer: layer, color: color, typeLabel: 'Ellipse',
+                                summary: 'C(' + f2(ent.x1) + ',' + f2(ent.y1) + ') R=' + f2(majLen) + '/' + f2(majLen * ent.ratio)
+                            });
+                            addCount(typeCounts, 'ELLIPSE');
+                            return;
+                        }
+                    }
+                    addCount(skippedCounts, t); skippedTotal++;
+                } else if (t === 'TEXT' || t === 'MTEXT') {
+                    var txt = t === 'MTEXT' ? cleanMText(ent.text) : trimStr(String(ent.text || '').replace(/[\r\n]+/g, ' '));
+                    var rot = isFin(ent.rot) ? ent.rot : 0;
+                    if (t === 'MTEXT' && ent.hasDir && isFin(ent.x2) && isFin(ent.y2) && hypot(ent.x2, ent.y2) > EPS) {
+                        rot = angleDeg(0, 0, ent.x2, ent.y2);
+                    }
+                    var h = (isFin(ent.h) && ent.h > EPS) ? ent.h : 2.5;
+                    if (isFin(ent.x1) && isFin(ent.y1) && txt) {
+                        imported.push({
+                            kind: 'TEXT', x: ent.x1, y: ent.y1, height: h, rot: rot, text: txt,
+                            layer: layer, color: color, typeLabel: 'Text',
+                            summary: '"' + txt + '" @(' + f2(ent.x1) + ',' + f2(ent.y1) + ') H=' + f2(h)
+                        });
+                        addCount(typeCounts, t);
+                        return;
+                    }
+                    addCount(skippedCounts, t); skippedTotal++;
+                } else {
+                    addCount(skippedCounts, t); skippedTotal++;
+                }
+            }
+
+            function newRawEntity(typeName) {
+                return {
+                    type: typeName, layer: '0', color: 256,
+                    x1: NaN, y1: NaN, x2: NaN, y2: NaN,
+                    r: NaN, sa: NaN, ea: NaN, h: NaN, rot: 0,
+                    ratio: NaN, sp: 0, ep: Math.PI * 2,
+                    flag: 0, text: '', hasDir: false, verts: []
+                };
+            }
+
+            for (var i = 0; i + 1 < rawLines.length; i += 2) {
+                var code = parseInt(trimStr(rawLines[i]), 10);
+                if (!isFin(code)) continue;
+                var val = rawLines[i + 1];
+                var vTrim = trimStr(val);
+                var vUpper = vTrim.toUpperCase();
+
+                if (code === 0) {
+                    expectSection = false;
+                    expectTable = false;
+
+                    if (section === 'TABLES' && inTable === 'LAYER') {
+                        flushLayer();
+                        if (vUpper === 'LAYER') {
+                            curLayer = { name: '', color: 7 };
+                            continue;
+                        }
+                        if (vUpper === 'ENDTAB') { inTable = ''; continue; }
+                        if (vUpper === 'ENDSEC') { section = ''; inTable = ''; continue; }
+                    } else if (section === 'TABLES') {
+                        if (vUpper === 'TABLE') { expectTable = true; continue; }
+                        if (vUpper === 'ENDTAB') { inTable = ''; continue; }
+                        if (vUpper === 'ENDSEC') { section = ''; inTable = ''; continue; }
+                    } else if (section === 'ENTITIES') {
+                        if (curEnt && curEnt.type === 'POLYLINE') {
+                            if (vUpper === 'VERTEX') {
+                                curVertex = { x: NaN, y: NaN, bulge: 0, flag: 0 };
+                                curEnt.verts.push(curVertex);
+                                continue;
+                            }
+                            if (vUpper === 'SEQEND') {
+                                finalizeEntity(curEnt);
+                                curEnt = null;
+                                curVertex = null;
+                                continue;
+                            }
+                            finalizeEntity(curEnt);
+                            curEnt = null;
+                            curVertex = null;
+                        } else if (curEnt) {
+                            finalizeEntity(curEnt);
+                            curEnt = null;
+                            curVertex = null;
+                            curLwV = null;
+                        }
+                        if (vUpper === 'ENDSEC') { section = ''; continue; }
+                        if (vUpper === 'EOF') break;
+                        if (vUpper !== 'VERTEX' && vUpper !== 'SEQEND') {
+                            curEnt = newRawEntity(vUpper);
+                            curLwV = null;
+                        }
+                        continue;
+                    } else {
+                        if (vUpper === 'SECTION') { expectSection = true; continue; }
+                        if (vUpper === 'ENDSEC') { section = ''; continue; }
+                        if (vUpper === 'EOF') break;
+                    }
+                    continue;
+                }
+
+                if (code === 2 && expectSection) {
+                    section = vUpper;
+                    expectSection = false;
+                    continue;
+                }
+                if (code === 2 && expectTable) {
+                    inTable = vUpper;
+                    expectTable = false;
+                    continue;
+                }
+                expectSection = false;
+                expectTable = false;
+
+                if (section === 'TABLES' && inTable === 'LAYER' && curLayer) {
+                    if (code === 2) curLayer.name = vTrim;
+                    else if (code === 62) {
+                        var lColor = Math.abs(parseInt(vTrim, 10));
+                        if (isFin(lColor) && lColor > 0 && lColor <= 255) curLayer.color = lColor;
+                    }
+                    continue;
+                }
+
+                if (section !== 'ENTITIES' || !curEnt) continue;
+
+                if (curEnt.type === 'POLYLINE' && curVertex) {
+                    if (code === 10) curVertex.x = numVal(val);
+                    else if (code === 20) curVertex.y = numVal(val);
+                    else if (code === 42) curVertex.bulge = numVal(val);
+                    else if (code === 70) curVertex.flag = parseInt(vTrim, 10) || 0;
+                    continue;
+                }
+
+                if (curEnt.type === 'LWPOLYLINE') {
+                    if (code === 8) curEnt.layer = vTrim;
+                    else if (code === 62) {
+                        var lwc = parseInt(vTrim, 10);
+                        if (isFin(lwc) && lwc >= 0 && lwc <= 256) curEnt.color = lwc;
+                    } else if (code === 70) curEnt.flag = parseInt(vTrim, 10) || 0;
+                    else if (code === 10) {
+                        curLwV = { x: numVal(val), y: NaN, bulge: 0 };
+                        curEnt.verts.push(curLwV);
+                    } else if (code === 20 && curLwV) curLwV.y = numVal(val);
+                    else if (code === 42 && curLwV) curLwV.bulge = numVal(val);
+                    continue;
+                }
+
+                if (code === 8) curEnt.layer = vTrim;
+                else if (code === 62) {
+                    var ec = parseInt(vTrim, 10);
+                    if (isFin(ec) && ec >= 0 && ec <= 256) curEnt.color = ec;
+                } else if (code === 10) curEnt.x1 = numVal(val);
+                else if (code === 20) curEnt.y1 = numVal(val);
+                else if (code === 11) { curEnt.x2 = numVal(val); curEnt.hasDir = true; }
+                else if (code === 21) { curEnt.y2 = numVal(val); curEnt.hasDir = true; }
+                else if (code === 40) {
+                    var n40 = numVal(val);
+                    if (curEnt.type === 'CIRCLE' || curEnt.type === 'ARC') curEnt.r = n40;
+                    else if (curEnt.type === 'ELLIPSE') curEnt.ratio = n40;
+                    else if (curEnt.type === 'TEXT' || curEnt.type === 'MTEXT') curEnt.h = n40;
+                } else if (code === 41 && curEnt.type === 'ELLIPSE') curEnt.sp = numVal(val);
+                else if (code === 42 && curEnt.type === 'ELLIPSE') curEnt.ep = numVal(val);
+                else if (code === 50) {
+                    var n50 = numVal(val);
+                    if (curEnt.type === 'ARC') curEnt.sa = n50;
+                    else if (curEnt.type === 'TEXT' || curEnt.type === 'MTEXT') curEnt.rot = n50;
+                } else if (code === 51 && curEnt.type === 'ARC') curEnt.ea = numVal(val);
+                else if (code === 70) curEnt.flag = parseInt(vTrim, 10) || 0;
+                else if (code === 3 && curEnt.type === 'MTEXT') curEnt.text += val;
+                else if (code === 1 && (curEnt.type === 'TEXT' || curEnt.type === 'MTEXT')) curEnt.text += val;
+            }
+
+            if (curLayer) flushLayer();
+            if (curEnt) finalizeEntity(curEnt);
+
+            if (!imported.length && !skippedTotal) {
+                return { ok: false, error: 'No entities found in the ENTITIES section. Make sure this is a valid ASCII DXF file.' };
+            }
+
+            return {
+                ok: true,
+                entities: imported,
+                layerColors: parsedLayerColors,
+                typeCounts: typeCounts,
+                skippedCounts: skippedCounts,
+                skippedTotal: skippedTotal
+            };
+        }
+
+        function formatCountSummary(map) {
+            var parts = [];
+            for (var k in map) {
+                if (Object.prototype.hasOwnProperty.call(map, k)) {
+                    parts.push(map[k] + ' ' + k);
+                }
+            }
+            return parts.join(', ');
+        }
+
+        function showImportBanner(kind, text) {
+            var bar = document.getElementById('importStatus');
+            bar.className = 'import-bar ' + kind;
+            document.getElementById('importStatusText').textContent = text;
+        }
+
+        function hideImportBanner() {
+            document.getElementById('importStatus').className = 'import-bar hidden';
+        }
+
+        function hideImportChoice() {
+            document.getElementById('importChoiceBar').className = 'import-bar hidden';
+            pendingImport = null;
+        }
+
+        function applyImport(data, fileName, mode) {
+            var k;
+            if (mode === 'replace') {
+                entities = [];
+                nextId = 1;
+                layerColors = { '0': 7 };
+            }
+            for (k in data.layerColors) {
+                if (Object.prototype.hasOwnProperty.call(data.layerColors, k)) {
+                    if (mode === 'replace' || !Object.prototype.hasOwnProperty.call(layerColors, k)) {
+                        layerColors[k] = data.layerColors[k];
+                    }
+                }
+            }
+            for (var i = 0; i < data.entities.length; i++) {
+                var e = cloneObj(data.entities[i]);
+                e.id = nextId++;
+                entities.push(e);
+            }
+            if (fileName && mode === 'replace') {
+                document.getElementById('fileName').value = fileName;
+            }
+            recomputeLastPoint();
+            updateLayerDatalist();
+            refreshAll(true);
+            fitView();
+
+            var loadedSummary = formatCountSummary(data.typeCounts);
+            var msg = (mode === 'append' ? 'Appended ' : 'Loaded ') + '"' + fileName + '": '
+                + data.entities.length + ' entities'
+                + (loadedSummary ? ' (' + loadedSummary + ')' : '') + '.';
+            if (data.skippedTotal > 0) {
+                msg += ' Skipped ' + data.skippedTotal + ' unsupported/invalid (' + formatCountSummary(data.skippedCounts) + ').';
+                showImportBanner('warn', msg);
+            } else {
+                showImportBanner('ok', msg);
+            }
+        }
+
+        function handleDXFFile(file) {
+            if (!file) return;
+            hideImportChoice();
+            if (typeof FileReader === 'undefined') {
+                showImportBanner('err', 'FileReader API is not supported in this browser.');
+                return;
+            }
+            var reader = new FileReader();
+            reader.onload = function (ev) {
+                var content = ev && ev.target ? String(ev.target.result || '') : '';
+                var parsed = parseDXF(content);
+                if (!parsed.ok) {
+                    showImportBanner('err', 'Could not load "' + file.name + '": ' + parsed.error);
+                    return;
+                }
+                if (entities.length === 0) {
+                    applyImport(parsed, file.name, 'replace');
+                } else {
+                    pendingImport = { data: parsed, fileName: file.name };
+                    document.getElementById('importChoiceText').textContent =
+                        'Ready to load "' + file.name + '" (' + parsed.entities.length + ' entities'
+                        + (parsed.skippedTotal ? ', ' + parsed.skippedTotal + ' skipped' : '')
+                        + '). You currently have ' + entities.length + ' entities:';
+                    document.getElementById('importChoiceBar').className = 'import-bar';
+                }
+            };
+            reader.onerror = function () {
+                showImportBanner('err', 'Failed to read "' + file.name + '".');
+            };
+            reader.readAsText(file);
+        }
+
+        // --- UI ---
+        function initEntityDropdown() {
+            var sel = document.getElementById('entityType');
+            var html = '';
+            for (var i = 0; i < ENTITY_ORDER.length; i++) {
+                var k = ENTITY_ORDER[i];
+                html += '<option value="' + k + '">' + escHtml(DEFINITIONS[k].label) + '</option>';
+            }
+            sel.innerHTML = html;
+            sel.selectedIndex = 0;
+            onEntityTypeChange();
+        }
+
+        function onEntityTypeChange() {
+            var type = document.getElementById('entityType').value || 'LINE';
+            var def = DEFINITIONS[type] || DEFINITIONS.LINE;
+            var mSel = document.getElementById('methodSelect');
+            var html = '';
+            for (var i = 0; i < def.methodOrder.length; i++) {
+                var mk = def.methodOrder[i];
+                html += '<option value="' + mk + '">' + escHtml(def.methods[mk].label) + '</option>';
+            }
+            mSel.innerHTML = html;
+            mSel.selectedIndex = 0;
+            renderMethodInputs();
+        }
+
+        function renderMethodInputs() {
+            var type = document.getElementById('entityType').value || 'LINE';
+            var def = DEFINITIONS[type] || DEFINITIONS.LINE;
+            var mSel = document.getElementById('methodSelect');
+            var methodKey = mSel.value || def.methodOrder[0];
+            var method = def.methods[methodKey] || def.methods[def.methodOrder[0]];
+            var grid = document.getElementById('paramGrid');
+
+            var html = '';
+            for (var i = 0; i < method.fields.length; i++) {
+                var f = method.fields[i];
+                var cls = f.spanFull ? 'field span-full' : 'field';
+                if (f.type === 'select') {
+                    var opts = '';
+                    for (var j = 0; j < f.options.length; j++) {
+                        opts += '<option value="' + escHtml(f.options[j][0]) + '">' + escHtml(f.options[j][1]) + '</option>';
+                    }
+                    html += '<div class="' + cls + '"><label for="' + f.id + '">' + escHtml(f.label) + '</label><select id="' + f.id + '">' + opts + '</select></div>';
+                } else if (f.type === 'textarea') {
+                    html += '<div class="' + cls + '"><label for="' + f.id + '">' + escHtml(f.label) + '</label><textarea id="' + f.id + '" class="param-textarea" placeholder="' + escHtml(f.ph || '') + '"></textarea></div>';
+                } else if (f.type === 'checkbox') {
+                    html += '<label class="' + cls + ' check-inline"><input type="checkbox" id="' + f.id + '"> ' + escHtml(f.label) + '</label>';
+                } else {
+                    var stepAttr = f.type === 'number' ? ' step="any"' : '';
+                    var valAttr = f.def !== undefined ? ' value="' + escHtml(f.def) + '"' : '';
+                    html += '<div class="' + cls + '"><label for="' + f.id + '">' + escHtml(f.label) + '</label><input type="' + f.type + '" id="' + f.id + '"' + stepAttr + valAttr + ' placeholder="' + escHtml(f.ph || '') + '"></div>';
+                }
+            }
+            grid.innerHTML = html;
+
+            var ctrls = grid.querySelectorAll('input, select, textarea');
+            for (var c = 0; c < ctrls.length; c++) {
+                var el = ctrls[c];
+                el.addEventListener('input', updateLiveStatus);
+                el.addEventListener('change', updateLiveStatus);
+                if (el.tagName === 'INPUT' && el.type !== 'checkbox') {
+                    el.addEventListener('keydown', handleInputKey);
+                }
+            }
+
+            document.getElementById('methodNote').textContent = method.note || '';
+            updateLastPtBtn();
+            updateLiveStatus();
+        }
+
+        function handleInputKey(e) {
+            if (e.key === 'Enter' || e.keyCode === 13) {
+                e.preventDefault();
+                addCurrentEntity();
+            }
+        }
+
+        function updateLastPtBtn() {
+            var type = document.getElementById('entityType').value || 'LINE';
+            var def = DEFINITIONS[type] || DEFINITIONS.LINE;
+            var methodKey = document.getElementById('methodSelect').value || def.methodOrder[0];
+            var method = def.methods[methodKey];
+            var btn = document.getElementById('useLastBtn');
+            btn.disabled = !lastPoint || !method || !method.primaryIds || method.primaryIds.length !== 2;
+            document.getElementById('lastPtReadout').textContent = lastPoint
+                ? 'Last Pt: (' + f2(lastPoint.x) + ', ' + f2(lastPoint.y) + ')'
+                : 'Last Pt: \u2014';
+        }
+
+        function fillFromLastPoint() {
+            if (!lastPoint) return;
+            var type = document.getElementById('entityType').value || 'LINE';
+            var def = DEFINITIONS[type] || DEFINITIONS.LINE;
+            var method = def.methods[document.getElementById('methodSelect').value || def.methodOrder[0]];
+            if (method && method.primaryIds && method.primaryIds.length === 2) {
+                document.getElementById(method.primaryIds[0]).value = fmt(lastPoint.x, 4);
+                document.getElementById(method.primaryIds[1]).value = fmt(lastPoint.y, 4);
+                updateLiveStatus();
+            }
+        }
+
+        function solveCurrent() {
+            var type = document.getElementById('entityType').value || 'LINE';
+            var def = DEFINITIONS[type] || DEFINITIONS.LINE;
+            var methodKey = document.getElementById('methodSelect').value || def.methodOrder[0];
+            var res = def.methods[methodKey].solve();
+            if (res.ok) {
+                res.entity.layer = sanitizeLayer(document.getElementById('layerInput').value);
+                res.entity.color = Number(document.getElementById('colorSelect').value);
+                res.entity.typeLabel = def.label;
+                res.entity.summary = res.summary;
+            }
+            return res;
+        }
+
+        function updateLiveStatus() {
+            var res = solveCurrent();
+            var status = document.getElementById('statusLine');
+            if (res.ok) {
+                livePreviewEntity = res.entity;
+                livePreviewPoints = res.refPts || [];
+                status.className = 'status-line ' + (res.warn ? 'status-warn' : 'status-ok');
+                status.textContent = '\u2713 ' + res.info;
+            } else if (res.incomplete) {
+                livePreviewEntity = null;
+                livePreviewPoints = [];
+                status.className = 'status-line';
+                status.textContent = res.anyFilled ? 'Complete remaining required fields...' : '';
+            } else {
+                livePreviewEntity = null;
+                livePreviewPoints = [];
+                status.className = 'status-line status-err';
+                status.textContent = '\u2715 ' + res.error;
+            }
+            redraw();
+        }
+
+        function addCurrentEntity() {
+            var res = solveCurrent();
+            var status = document.getElementById('statusLine');
+            if (!res.ok) {
+                status.className = 'status-line status-err';
+                status.textContent = '\u2715 ' + (res.error || 'Please fill in all required parameters.');
+                return;
+            }
+            var ent = cloneObj(res.entity);
+            ent.id = nextId++;
+            if (!Object.prototype.hasOwnProperty.call(layerColors, ent.layer)) {
+                layerColors[ent.layer] = 7;
+                updateLayerDatalist();
+            }
+            entities.push(ent);
+            lastPoint = res.lastPt || null;
+            if (entities.length === 1) fitView();
+            refreshAll(false);
+        }
+
+        function undoLast() {
+            if (entities.length === 0) return;
+            entities.pop();
+            recomputeLastPoint();
+            refreshAll(false);
+        }
+
+        function deleteEntity(id) {
+            var next = [];
+            for (var i = 0; i < entities.length; i++) {
+                if (entities[i].id !== id) next.push(entities[i]);
+            }
+            entities = next;
+            recomputeLastPoint();
+            refreshAll(false);
+        }
+
+        function recomputeLastPoint() {
+            if (entities.length === 0) { lastPoint = null; return; }
+            var e = entities[entities.length - 1];
+            if (e.kind === 'LINE') lastPoint = { x: e.x2, y: e.y2 };
+            else if (e.kind === 'POINT' || e.kind === 'TEXT') lastPoint = { x: e.x, y: e.y };
+            else if (e.kind === 'CIRCLE' || e.kind === 'SLOT') lastPoint = { x: e.cx, y: e.cy };
+            else if (e.kind === 'ARC') lastPoint = { x: e.cx + e.r * Math.cos(e.endAngle * DEG), y: e.cy + e.r * Math.sin(e.endAngle * DEG) };
+            else if (e.kind === 'POLYLINE' && e.pts.length) lastPoint = { x: e.pts[e.pts.length - 1].x, y: e.pts[e.pts.length - 1].y };
+            else lastPoint = null;
+        }
+
+        function clearAll() {
+            if (entities.length === 0) return;
+            if (confirm('Clear all ' + entities.length + ' entities from drawing and DXF?')) {
+                entities = [];
+                nextId = 1;
+                lastPoint = null;
+                layerColors = { '0': 7 };
+                hideImportChoice();
+                hideImportBanner();
+                updateLayerDatalist();
+                refreshAll(false);
+            }
+        }
+
+        function isDxfTabVisible() {
+            return document.getElementById('panelDxf').className.indexOf('hidden') === -1;
+        }
+
+        function syncDxfTextarea(force) {
+            if (force || isDxfTabVisible() || entities.length <= 200) {
+                var dxfText = generateDXF('\n');
+                document.getElementById('dxfOutput').value = dxfText;
+                document.getElementById('dxfStats').textContent = dxfText.split('\n').length + ' lines';
+            } else {
+                document.getElementById('dxfStats').textContent = entities.length + ' entities (open tab to view)';
+            }
+        }
+
+        function switchTab(tab) {
+            var isLog = tab === 'log';
+            document.getElementById('tabLog').className = isLog ? 'tab-btn active' : 'tab-btn';
+            document.getElementById('tabDxf').className = isLog ? 'tab-btn' : 'tab-btn active';
+            document.getElementById('panelLog').className = isLog ? 'log-list' : 'log-list hidden';
+            document.getElementById('panelDxf').className = isLog ? 'hidden' : '';
+            if (!isLog) syncDxfTextarea(true);
+        }
+
+        function refreshAll(skipDxfBuild) {
+            document.getElementById('entCount').textContent = String(entities.length);
+            document.getElementById('undoBtn').disabled = entities.length === 0;
+            document.getElementById('clearBtn').disabled = entities.length === 0;
+            updateLastPtBtn();
+            renderEntityLog();
+            syncDxfTextarea(!skipDxfBuild && entities.length <= 200);
+            redraw();
+        }
+
+        function renderEntityLog() {
+            var box = document.getElementById('panelLog');
+            if (entities.length === 0) {
+                box.innerHTML = '<div class="log-empty">No entities added yet. Enter parameters above or click <strong>Load DXF</strong>.</div>';
+                return;
+            }
+            var MAX_ROWS = 400;
+            var startIdx = entities.length > MAX_ROWS ? entities.length - MAX_ROWS : 0;
+            var html = '';
+            if (startIdx > 0) {
+                html += '<div class="log-note">Showing latest ' + MAX_ROWS + ' of ' + entities.length + ' entities (all are drawn and exported).</div>';
+            }
+            for (var i = startIdx; i < entities.length; i++) {
+                var e = entities[i];
+                var hex = resolveHex(e.color, e.layer);
+                var lyr = e.layer && e.layer !== '0' ? ' [' + e.layer + ']' : '';
+                html += '<div class="log-item">'
+                    + '<span class="log-idx">#' + e.id + '</span>'
+                    + '<span class="log-swatch" style="background:' + hex + '" title="ACI ' + e.color + '"></span>'
+                    + '<span class="log-type">' + escHtml(e.typeLabel.toUpperCase()) + '</span>'
+                    + '<span class="log-desc" title="' + escHtml(e.summary + lyr) + '">' + escHtml(e.summary + lyr) + '</span>'
+                    + '<button type="button" class="log-del" data-del-id="' + e.id + '" title="Delete entity">&times;</button>'
+                    + '</div>';
+            }
+            box.innerHTML = html;
+            box.scrollTop = box.scrollHeight;
+        }
+
+        // --- GEOMETRY ---
+        function decomposeSlot(e) {
+            var c = Math.cos(e.rot * DEG);
+            var s = Math.sin(e.rot * DEG);
+            var hx = (e.c2c / 2) * c;
+            var hy = (e.c2c / 2) * s;
+            var c1 = { x: e.cx - hx, y: e.cy - hy };
+            var c2 = { x: e.cx + hx, y: e.cy + hy };
+            var rx = e.r * (-s);
+            var ry = e.r * c;
+            return {
+                lines: [
+                    { x1: c1.x + rx, y1: c1.y + ry, x2: c2.x + rx, y2: c2.y + ry },
+                    { x1: c2.x - rx, y1: c2.y - ry, x2: c1.x - rx, y2: c1.y - ry }
+                ],
+                arcs: [
+                    { cx: c2.x, cy: c2.y, r: e.r, startAngle: norm360(e.rot - 90), endAngle: norm360(e.rot + 90) },
+                    { cx: c1.x, cy: c1.y, r: e.r, startAngle: norm360(e.rot + 90), endAngle: norm360(e.rot + 270) }
+                ]
+            };
+        }
+
+        function expandArcBounds(b, arc) {
+            var s = norm360(arc.startAngle);
+            var sweep = ccwSweep(s, arc.endAngle);
+            var pts = [
+                { x: arc.cx + arc.r * Math.cos(s * DEG), y: arc.cy + arc.r * Math.sin(s * DEG) },
+                { x: arc.cx + arc.r * Math.cos(norm360(arc.endAngle) * DEG), y: arc.cy + arc.r * Math.sin(norm360(arc.endAngle) * DEG) }
+            ];
+            var cards = [0, 90, 180, 270];
+            for (var i = 0; i < cards.length; i++) {
+                var ang = cards[i];
+                if (isAngleInCCW(ang, s, sweep)) {
+                    pts.push({ x: arc.cx + arc.r * Math.cos(ang * DEG), y: arc.cy + arc.r * Math.sin(ang * DEG) });
+                }
+            }
+            for (var j = 0; j < pts.length; j++) {
+                b.minX = Math.min(b.minX, pts[j].x);
+                b.maxX = Math.max(b.maxX, pts[j].x);
+                b.minY = Math.min(b.minY, pts[j].y);
+                b.maxY = Math.max(b.maxY, pts[j].y);
+            }
+        }
+
+        function computeExtents(list) {
+            if (!list.length) return { minX: 0, minY: 0, maxX: 100, maxY: 100 };
+            var b = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
+            function addPt(x, y) {
+                b.minX = Math.min(b.minX, x); b.maxX = Math.max(b.maxX, x);
+                b.minY = Math.min(b.minY, y); b.maxY = Math.max(b.maxY, y);
+            }
+            for (var i = 0; i < list.length; i++) {
+                var e = list[i];
+                if (e.kind === 'LINE') {
+                    addPt(e.x1, e.y1); addPt(e.x2, e.y2);
+                } else if (e.kind === 'POINT') {
+                    addPt(e.x, e.y);
+                } else if (e.kind === 'CIRCLE') {
+                    addPt(e.cx - e.r, e.cy - e.r); addPt(e.cx + e.r, e.cy + e.r);
+                } else if (e.kind === 'ARC') {
+                    expandArcBounds(b, e);
+                } else if (e.kind === 'POLYLINE') {
+                    var segCount = e.closed ? e.pts.length : Math.max(0, e.pts.length - 1);
+                    for (var p = 0; p < e.pts.length; p++) addPt(e.pts[p].x, e.pts[p].y);
+                    for (var s = 0; s < segCount; s++) {
+                        var p1 = e.pts[s];
+                        if (p1.bulge && Math.abs(p1.bulge) > 1e-7) {
+                            var p2 = e.pts[(s + 1) % e.pts.length];
+                            var bArc = bulgeSegmentToArc(p1, p2, p1.bulge);
+                            if (bArc) expandArcBounds(b, bArc);
+                        }
+                    }
+                } else if (e.kind === 'SLOT') {
+                    var sl = decomposeSlot(e);
+                    expandArcBounds(b, sl.arcs[0]);
+                    expandArcBounds(b, sl.arcs[1]);
+                } else if (e.kind === 'TEXT') {
+                    var tw = Math.max(e.height, e.text.length * e.height * 0.65);
+                    var cs = Math.cos(e.rot * DEG);
+                    var sn = Math.sin(e.rot * DEG);
+                    var corners = [[0, 0], [tw, 0], [tw, e.height], [0, e.height]];
+                    for (var k = 0; k < 4; k++) {
+                        addPt(e.x + corners[k][0] * cs - corners[k][1] * sn, e.y + corners[k][0] * sn + corners[k][1] * cs);
+                    }
+                }
+            }
+            if (!isFin(b.minX)) return { minX: 0, minY: 0, maxX: 100, maxY: 100 };
+            return b;
+        }
+
+        // --- DXF R12 (AC1009) ---
+        function generateDXF(eol) {
+            if (!eol) eol = '\r\n';
+            var lines = [];
+            function pair(code, val) { lines.push(String(code), String(val)); }
+
+            var ext = computeExtents(entities);
+            var layerMap = { '0': true };
+            var layerList = ['0'];
+            for (var i = 0; i < entities.length; i++) {
+                var ln = sanitizeLayer(entities[i].layer);
+                if (!layerMap[ln]) {
+                    layerMap[ln] = true;
+                    layerList.push(ln);
+                }
+            }
+
+            pair(0, 'SECTION');
+            pair(2, 'HEADER');
+            pair(9, '$ACADVER'); pair(1, 'AC1009');
+            pair(9, '$EXTMIN'); pair(10, fmt(ext.minX)); pair(20, fmt(ext.minY)); pair(30, '0.0');
+            pair(9, '$EXTMAX'); pair(10, fmt(ext.maxX)); pair(20, fmt(ext.maxY)); pair(30, '0.0');
+            pair(9, '$PDMODE'); pair(70, 35);
+            pair(9, '$PDSIZE'); pair(40, '0.0');
+            pair(0, 'ENDSEC');
+
+            pair(0, 'SECTION');
+            pair(2, 'TABLES');
+            pair(0, 'TABLE');
+            pair(2, 'LTYPE');
+            pair(70, 1);
+            pair(0, 'LTYPE');
+            pair(2, 'CONTINUOUS');
+            pair(70, 0);
+            pair(3, 'Solid line');
+            pair(72, 65);
+            pair(73, 0);
+            pair(40, '0.0');
+            pair(0, 'ENDTAB');
+
+            pair(0, 'TABLE');
+            pair(2, 'LAYER');
+            pair(70, layerList.length);
+            for (var L = 0; L < layerList.length; L++) {
+                var lName = layerList[L];
+                var lColor = layerColors[lName];
+                if (!isFin(lColor) || lColor <= 0 || lColor > 255) lColor = 7;
+                pair(0, 'LAYER');
+                pair(2, lName);
+                pair(70, 0);
+                pair(62, lColor);
+                pair(6, 'CONTINUOUS');
+            }
+            pair(0, 'ENDTAB');
+            pair(0, 'ENDSEC');
+
+            pair(0, 'SECTION');
+            pair(2, 'BLOCKS');
+            pair(0, 'ENDSEC');
+
+            pair(0, 'SECTION');
+            pair(2, 'ENTITIES');
+
+            function writeCommon(layer, color) {
+                pair(8, sanitizeLayer(layer));
+                if (isFin(color) && color !== 256) pair(62, color);
+            }
+            function emitLine(l, layer, color) {
+                pair(0, 'LINE');
+                writeCommon(layer, color);
+                pair(10, fmt(l.x1)); pair(20, fmt(l.y1)); pair(30, '0.0');
+                pair(11, fmt(l.x2)); pair(21, fmt(l.y2)); pair(31, '0.0');
+            }
+            function emitArc(a, layer, color) {
+                pair(0, 'ARC');
+                writeCommon(layer, color);
+                pair(10, fmt(a.cx)); pair(20, fmt(a.cy)); pair(30, '0.0');
+                pair(40, fmt(a.r));
+                pair(50, fmt(norm360(a.startAngle)));
+                pair(51, fmt(norm360(a.endAngle)));
+            }
+
+            for (var idx = 0; idx < entities.length; idx++) {
+                var e = entities[idx];
+                if (e.kind === 'LINE') {
+                    emitLine(e, e.layer, e.color);
+                } else if (e.kind === 'POINT') {
+                    pair(0, 'POINT');
+                    writeCommon(e.layer, e.color);
+                    pair(10, fmt(e.x)); pair(20, fmt(e.y)); pair(30, '0.0');
+                } else if (e.kind === 'CIRCLE') {
+                    pair(0, 'CIRCLE');
+                    writeCommon(e.layer, e.color);
+                    pair(10, fmt(e.cx)); pair(20, fmt(e.cy)); pair(30, '0.0');
+                    pair(40, fmt(e.r));
+                } else if (e.kind === 'ARC') {
+                    emitArc(e, e.layer, e.color);
+                } else if (e.kind === 'SLOT') {
+                    var sl = decomposeSlot(e);
+                    emitLine(sl.lines[0], e.layer, e.color);
+                    emitLine(sl.lines[1], e.layer, e.color);
+                    emitArc(sl.arcs[0], e.layer, e.color);
+                    emitArc(sl.arcs[1], e.layer, e.color);
+                } else if (e.kind === 'POLYLINE') {
+                    pair(0, 'POLYLINE');
+                    writeCommon(e.layer, e.color);
+                    pair(66, 1);
+                    pair(10, '0.0'); pair(20, '0.0'); pair(30, '0.0');
+                    pair(70, e.closed ? 1 : 0);
+                    for (var vp = 0; vp < e.pts.length; vp++) {
+                        var pt = e.pts[vp];
+                        pair(0, 'VERTEX');
+                        pair(8, sanitizeLayer(e.layer));
+                        pair(10, fmt(pt.x)); pair(20, fmt(pt.y)); pair(30, '0.0');
+                        if (pt.bulge && Math.abs(pt.bulge) > 1e-7) {
+                            pair(42, fmt(pt.bulge));
+                        }
+                    }
+                    pair(0, 'SEQEND');
+                    pair(8, sanitizeLayer(e.layer));
+                } else if (e.kind === 'TEXT') {
+                    pair(0, 'TEXT');
+                    writeCommon(e.layer, e.color);
+                    pair(10, fmt(e.x)); pair(20, fmt(e.y)); pair(30, '0.0');
+                    pair(40, fmt(e.height));
+                    pair(1, e.text);
+                    if (Math.abs(e.rot) > 1e-6) pair(50, fmt(norm360(e.rot)));
+                }
+            }
+
+            pair(0, 'ENDSEC');
+            pair(0, 'EOF');
+            return lines.join(eol) + eol;
+        }
+
+        function downloadDXF() {
+            var name = trimStr(document.getElementById('fileName').value || 'drawing.dxf') || 'drawing.dxf';
+            if (name.toLowerCase().slice(-4) !== '.dxf') name += '.dxf';
+            var dxf = generateDXF('\r\n');
+            var blob = new Blob([dxf], { type: 'text/plain;charset=utf-8' });
+            var url = URL.createObjectURL(blob);
+            var a = document.createElement('a');
+            a.href = url;
+            a.download = name;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+        }
+
+        function flashCopied() {
+            var status = document.getElementById('dxfStats');
+            var orig = status.textContent;
+            status.textContent = 'Copied!';
+            setTimeout(function () { status.textContent = orig; }, 1200);
+        }
+
+        function fallbackCopy(text) {
+            if (!isDxfTabVisible()) switchTab('dxf');
+            var ta = document.getElementById('dxfOutput');
+            ta.value = text;
+            ta.focus();
+            ta.select();
+            try { document.execCommand('copy'); } catch (e) {}
+            flashCopied();
+        }
+
+        function copyDXF() {
+            var dxf = generateDXF('\r\n');
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                try {
+                    var p = navigator.clipboard.writeText(dxf);
+                    if (p && p.then) {
+                        p.then(flashCopied, function () { fallbackCopy(dxf); });
+                        return;
+                    }
+                } catch (e) {}
+            }
+            fallbackCopy(dxf);
+        }
+
+        // --- CANVAS ---
+        function canvasWH() {
+            var w = canvasWrap.clientWidth || 600;
+            var h = canvasWrap.clientHeight || 310;
+            return { w: w, h: h };
+        }
+
+        function resizeCanvas() {
+            var dpr = window.devicePixelRatio || 1;
+            var wh = canvasWH();
+            var w = Math.max(100, wh.w);
+            var h = Math.max(100, wh.h);
+            var targetW = Math.round(w * dpr);
+            var targetH = Math.round(h * dpr);
+            if (targetW === lastW && targetH === lastH && dpr === lastDpr) {
+                return false;
+            }
+            lastW = targetW;
+            lastH = targetH;
+            lastDpr = dpr;
+            canvas.width = targetW;
+            canvas.height = targetH;
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            return true;
+        }
+
+        function toScreen(wx, wy) {
+            var wh = canvasWH();
+            return {
+                x: wh.w / 2 + (wx - view.cx) * view.scale,
+                y: wh.h / 2 - (wy - view.cy) * view.scale
+            };
+        }
+
+        function toWorld(sx, sy) {
+            var wh = canvasWH();
+            return {
+                x: view.cx + (sx - wh.w / 2) / view.scale,
+                y: view.cy - (sy - wh.h / 2) / view.scale
+            };
+        }
+
+        function niceGridStep(pxPerUnit) {
+            if (!isFin(pxPerUnit) || pxPerUnit <= 0) return 10;
+            var raw = 60 / pxPerUnit;
+            if (!isFin(raw) || raw <= 0) return 10;
+            var pow = Math.pow(10, Math.floor(log10(raw)));
+            if (!isFin(pow) || pow <= 0) return 10;
+            var frac = raw / pow;
+            if (frac <= 1) return pow;
+            if (frac <= 2) return 2 * pow;
+            if (frac <= 5) return 5 * pow;
+            return 10 * pow;
+        }
+
+        function drawGridAndAxes(w, h) {
+            var tl = toWorld(0, 0);
+            var br = toWorld(w, h);
+            var minX = tl.x;
+            var maxX = br.x;
+            var minY = br.y;
+            var maxY = tl.y;
+
+            if (isChecked('showGrid')) {
+                var step = niceGridStep(view.scale);
+                var minor = step / 5;
+                var MAX_LINES = 300;
+                var cnt, x, y, sx, sy;
+
+                ctx.lineWidth = 1;
+                if (isFin(minor) && minor > 0 && minor * view.scale >= 10) {
+                    ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
+                    ctx.beginPath();
+                    cnt = 0;
+                    for (x = Math.floor(minX / minor) * minor; x <= maxX && cnt < MAX_LINES; x += minor, cnt++) {
+                        sx = toScreen(x, 0).x;
+                        ctx.moveTo(sx, 0); ctx.lineTo(sx, h);
+                    }
+                    cnt = 0;
+                    for (y = Math.floor(minY / minor) * minor; y <= maxY && cnt < MAX_LINES; y += minor, cnt++) {
+                        sy = toScreen(0, y).y;
+                        ctx.moveTo(0, sy); ctx.lineTo(w, sy);
+                    }
+                    ctx.stroke();
+                }
+
+                if (isFin(step) && step > 0) {
+                    ctx.strokeStyle = 'rgba(148, 163, 184, 0.2)';
+                    ctx.beginPath();
+                    cnt = 0;
+                    for (x = Math.floor(minX / step) * step; x <= maxX && cnt < MAX_LINES; x += step, cnt++) {
+                        sx = toScreen(x, 0).x;
+                        ctx.moveTo(sx, 0); ctx.lineTo(sx, h);
+                    }
+                    cnt = 0;
+                    for (y = Math.floor(minY / step) * step; y <= maxY && cnt < MAX_LINES; y += step, cnt++) {
+                        sy = toScreen(0, y).y;
+                        ctx.moveTo(0, sy); ctx.lineTo(w, sy);
+                    }
+                    ctx.stroke();
+
+                    ctx.fillStyle = 'rgba(148, 163, 184, 0.72)';
+                    ctx.font = '10px ui-monospace, Consolas, monospace';
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'top';
+                    cnt = 0;
+                    for (x = Math.floor(minX / step) * step; x <= maxX && cnt < MAX_LINES; x += step, cnt++) {
+                        if (Math.abs(x) < step * 0.01) continue;
+                        sx = toScreen(x, 0).x;
+                        if (sx > 22 && sx < w - 22) ctx.fillText(fmt(x, 3), sx, 3);
+                    }
+                    ctx.textAlign = 'left';
+                    ctx.textBaseline = 'middle';
+                    cnt = 0;
+                    for (y = Math.floor(minY / step) * step; y <= maxY && cnt < MAX_LINES; y += step, cnt++) {
+                        if (Math.abs(y) < step * 0.01) continue;
+                        sy = toScreen(0, y).y;
+                        if (sy > 18 && sy < h - 18) ctx.fillText(fmt(y, 3), 4, sy);
+                    }
+                }
+            }
+
+            var orig = toScreen(0, 0);
+            ctx.lineWidth = 1.25;
+            if (orig.y >= -2 && orig.y <= h + 2) {
+                ctx.strokeStyle = 'rgba(248, 113, 113, 0.55)';
+                ctx.beginPath(); ctx.moveTo(0, orig.y); ctx.lineTo(w, orig.y); ctx.stroke();
+            }
+            if (orig.x >= -2 && orig.x <= w + 2) {
+                ctx.strokeStyle = 'rgba(74, 222, 128, 0.55)';
+                ctx.beginPath(); ctx.moveTo(orig.x, 0); ctx.lineTo(orig.x, h); ctx.stroke();
+            }
+            if (orig.x >= -10 && orig.x <= w + 10 && orig.y >= -10 && orig.y <= h + 10) {
+                ctx.fillStyle = 'rgba(226, 232, 240, 0.8)';
+                ctx.beginPath(); ctx.arc(orig.x, orig.y, 2.5, 0, Math.PI * 2); ctx.fill();
+            }
+        }
+
+        function strokeArcSampled(arc) {
+            var s = norm360(arc.startAngle);
+            var sweep = ccwSweep(s, arc.endAngle);
+            var steps = Math.max(16, Math.ceil(sweep / 3));
+            ctx.beginPath();
+            for (var i = 0; i <= steps; i++) {
+                var a = (s + sweep * (i / steps)) * DEG;
+                var p = toScreen(arc.cx + arc.r * Math.cos(a), arc.cy + arc.r * Math.sin(a));
+                if (i === 0) ctx.moveTo(p.x, p.y);
+                else ctx.lineTo(p.x, p.y);
+            }
+            ctx.stroke();
+        }
+
+        function getEntityLabelPt(e) {
+            if (e.kind === 'LINE') return { x: (e.x1 + e.x2) / 2, y: (e.y1 + e.y2) / 2 };
+            if (e.kind === 'POINT' || e.kind === 'TEXT') return { x: e.x, y: e.y };
+            if (e.kind === 'CIRCLE' || e.kind === 'SLOT') return { x: e.cx, y: e.cy };
+            if (e.kind === 'ARC') {
+                var s = norm360(e.startAngle);
+                var mid = (s + ccwSweep(s, e.endAngle) / 2) * DEG;
+                return { x: e.cx + e.r * Math.cos(mid), y: e.cy + e.r * Math.sin(mid) };
+            }
+            if (e.kind === 'POLYLINE' && e.pts.length) {
+                var ax = 0;
+                var ay = 0;
+                for (var i = 0; i < e.pts.length; i++) { ax += e.pts[i].x; ay += e.pts[i].y; }
+                return { x: ax / e.pts.length, y: ay / e.pts.length };
+            }
+            return null;
+        }
+
+        function drawEntity(e, isPreview) {
+            var stroke = isPreview ? '#38bdf8' : resolveHex(e.color, e.layer);
+            ctx.save();
+            ctx.strokeStyle = stroke;
+            ctx.fillStyle = stroke;
+            ctx.lineWidth = isPreview ? 1.8 : 1.75;
+            if (isPreview && ctx.setLineDash) ctx.setLineDash([5, 4]);
+
+            if (e.kind === 'LINE') {
+                var p1 = toScreen(e.x1, e.y1);
+                var p2 = toScreen(e.x2, e.y2);
+                ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+            } else if (e.kind === 'POINT') {
+                var pt = toScreen(e.x, e.y);
+                if (ctx.setLineDash) ctx.setLineDash([]);
+                ctx.beginPath(); ctx.arc(pt.x, pt.y, 4, 0, Math.PI * 2); ctx.stroke();
+                ctx.beginPath();
+                ctx.moveTo(pt.x - 6, pt.y); ctx.lineTo(pt.x + 6, pt.y);
+                ctx.moveTo(pt.x, pt.y - 6); ctx.lineTo(pt.x, pt.y + 6);
+                ctx.stroke();
+            } else if (e.kind === 'CIRCLE') {
+                var cc = toScreen(e.cx, e.cy);
+                ctx.beginPath(); ctx.arc(cc.x, cc.y, Math.max(0.5, e.r * view.scale), 0, Math.PI * 2); ctx.stroke();
+            } else if (e.kind === 'ARC') {
+                strokeArcSampled(e);
+            } else if (e.kind === 'SLOT') {
+                var sl = decomposeSlot(e);
+                for (var li = 0; li < sl.lines.length; li++) {
+                    var lp1 = toScreen(sl.lines[li].x1, sl.lines[li].y1);
+                    var lp2 = toScreen(sl.lines[li].x2, sl.lines[li].y2);
+                    ctx.beginPath(); ctx.moveTo(lp1.x, lp1.y); ctx.lineTo(lp2.x, lp2.y); ctx.stroke();
+                }
+                strokeArcSampled(sl.arcs[0]);
+                strokeArcSampled(sl.arcs[1]);
+            } else if (e.kind === 'POLYLINE' && e.pts.length) {
+                var hasBulge = false;
+                for (var bi = 0; bi < e.pts.length; bi++) {
+                    if (e.pts[bi].bulge && Math.abs(e.pts[bi].bulge) > 1e-7) {
+                        hasBulge = true;
+                        break;
+                    }
+                }
+                if (!hasBulge) {
+                    ctx.beginPath();
+                    for (var pi = 0; pi < e.pts.length; pi++) {
+                        var pp = toScreen(e.pts[pi].x, e.pts[pi].y);
+                        if (pi === 0) ctx.moveTo(pp.x, pp.y);
+                        else ctx.lineTo(pp.x, pp.y);
+                    }
+                    if (e.closed) ctx.closePath();
+                    ctx.stroke();
+                } else {
+                    var segCount = e.closed ? e.pts.length : e.pts.length - 1;
+                    for (var si = 0; si < segCount; si++) {
+                        var sp1 = e.pts[si];
+                        var sp2 = e.pts[(si + 1) % e.pts.length];
+                        var bArc = sp1.bulge ? bulgeSegmentToArc(sp1, sp2, sp1.bulge) : null;
+                        if (bArc) {
+                            strokeArcSampled(bArc);
+                        } else {
+                            var sa1 = toScreen(sp1.x, sp1.y);
+                            var sa2 = toScreen(sp2.x, sp2.y);
+                            ctx.beginPath(); ctx.moveTo(sa1.x, sa1.y); ctx.lineTo(sa2.x, sa2.y); ctx.stroke();
+                        }
+                    }
+                }
+            } else if (e.kind === 'TEXT') {
+                var tp = toScreen(e.x, e.y);
+                var pxH = Math.max(8, e.height * view.scale);
+                ctx.translate(tp.x, tp.y);
+                ctx.rotate(-e.rot * DEG);
+                ctx.font = pxH + 'px sans-serif';
+                ctx.textAlign = 'left';
+                ctx.textBaseline = 'alphabetic';
+                ctx.fillText(e.text, 0, 0);
+            }
+            ctx.restore();
+        }
+
+        function redraw() {
+            var wh = canvasWH();
+            if (wh.w <= 0 || wh.h <= 0) return;
+            ctx.clearRect(0, 0, wh.w, wh.h);
+            drawGridAndAxes(wh.w, wh.h);
+
+            var showIds = isChecked('showIds') && entities.length <= 250;
+            for (var i = 0; i < entities.length; i++) {
+                var e = entities[i];
+                drawEntity(e, false);
+                if (showIds) {
+                    var lp = getEntityLabelPt(e);
+                    if (lp) {
+                        var sp = toScreen(lp.x, lp.y);
+                        ctx.font = 'bold 10px ui-monospace, Consolas, monospace';
+                        ctx.textAlign = 'left';
+                        ctx.textBaseline = 'bottom';
+                        ctx.fillStyle = 'rgba(20, 24, 30, 0.75)';
+                        ctx.fillText('#' + e.id, sp.x + 5, sp.y - 3);
+                        ctx.fillStyle = '#fde68a';
+                        ctx.fillText('#' + e.id, sp.x + 4, sp.y - 4);
+                    }
+                }
+            }
+
+            if (isChecked('showPreview') && livePreviewEntity) {
+                drawEntity(livePreviewEntity, true);
+                ctx.save();
+                for (var r = 0; r < livePreviewPoints.length; r++) {
+                    var rp = livePreviewPoints[r];
+                    var rsp = toScreen(rp.x, rp.y);
+                    if (rp.mark === 'center') {
+                        ctx.strokeStyle = '#fbbf24';
+                        ctx.lineWidth = 1.2;
+                        ctx.beginPath();
+                        ctx.moveTo(rsp.x - 5, rsp.y); ctx.lineTo(rsp.x + 5, rsp.y);
+                        ctx.moveTo(rsp.x, rsp.y - 5); ctx.lineTo(rsp.x, rsp.y + 5);
+                        ctx.stroke();
+                    } else {
+                        ctx.fillStyle = '#38bdf8';
+                        ctx.beginPath(); ctx.arc(rsp.x, rsp.y, 3, 0, Math.PI * 2); ctx.fill();
+                    }
+                }
+                ctx.restore();
+            }
+
+            document.getElementById('zoomReadout').textContent = 'Scale: ' + (view.scale >= 10 ? view.scale.toFixed(1) : view.scale.toFixed(2)) + 'x';
+        }
+
+        function fitView() {
+            var list = entities.length ? entities : (livePreviewEntity ? [livePreviewEntity] : []);
+            if (!list.length) { resetView(); return; }
+            var ext = computeExtents(list);
+            var wh = canvasWH();
+            var bw = Math.max(1e-3, ext.maxX - ext.minX);
+            var bh = Math.max(1e-3, ext.maxY - ext.minY);
+            view.cx = (ext.minX + ext.maxX) / 2;
+            view.cy = (ext.minY + ext.maxY) / 2;
+            var s = Math.min((wh.w * 0.78) / bw, (wh.h * 0.78) / bh);
+            if (!isFin(s) || s <= 0) s = 4;
+            view.scale = Math.max(0.001, Math.min(1000, s));
+            redraw();
+        }
+
+        function resetView() {
+            view.cx = 0; view.cy = 0; view.scale = 4;
+            redraw();
+        }
+
+        // --- WIRE ALL EVENTS ---
+        document.getElementById('loadBtn').addEventListener('click', function () {
+            var inp = document.getElementById('loadDxfInput');
+            inp.value = '';
+            inp.click();
+        });
+        document.getElementById('loadDxfInput').addEventListener('change', function (ev) {
+            var files = ev.target && ev.target.files ? ev.target.files : null;
+            if (files && files.length > 0) handleDXFFile(files[0]);
+        });
+        document.getElementById('importReplaceBtn').addEventListener('click', function () {
+            if (pendingImport) {
+                var p = pendingImport;
+                hideImportChoice();
+                applyImport(p.data, p.fileName, 'replace');
+            }
+        });
+        document.getElementById('importAppendBtn').addEventListener('click', function () {
+            if (pendingImport) {
+                var p = pendingImport;
+                hideImportChoice();
+                applyImport(p.data, p.fileName, 'append');
+            }
+        });
+        document.getElementById('importCancelBtn').addEventListener('click', hideImportChoice);
+        document.getElementById('importStatusClose').addEventListener('click', hideImportBanner);
+
+        canvasWrap.addEventListener('dragover', function (ev) {
+            ev.preventDefault();
+            canvasWrap.className = 'canvas-wrap drag-over';
+        });
+        canvasWrap.addEventListener('dragleave', function () {
+            canvasWrap.className = 'canvas-wrap';
+        });
+        canvasWrap.addEventListener('drop', function (ev) {
+            ev.preventDefault();
+            canvasWrap.className = 'canvas-wrap';
+            var files = ev.dataTransfer && ev.dataTransfer.files ? ev.dataTransfer.files : null;
+            if (files && files.length > 0) handleDXFFile(files[0]);
+        });
+
+        document.getElementById('undoBtn').addEventListener('click', undoLast);
+        document.getElementById('clearBtn').addEventListener('click', clearAll);
+        document.getElementById('downloadBtn').addEventListener('click', downloadDXF);
+        document.getElementById('copyBtn').addEventListener('click', copyDXF);
+        document.getElementById('fitBtn').addEventListener('click', fitView);
+        document.getElementById('originBtn').addEventListener('click', resetView);
+        document.getElementById('showGrid').addEventListener('change', redraw);
+        document.getElementById('showIds').addEventListener('change', redraw);
+        document.getElementById('showPreview').addEventListener('change', redraw);
+        document.getElementById('entityType').addEventListener('change', onEntityTypeChange);
+        document.getElementById('methodSelect').addEventListener('change', renderMethodInputs);
+        document.getElementById('layerInput').addEventListener('input', updateLiveStatus);
+        document.getElementById('colorSelect').addEventListener('change', updateLiveStatus);
+        document.getElementById('addBtn').addEventListener('click', addCurrentEntity);
+        document.getElementById('useLastBtn').addEventListener('click', fillFromLastPoint);
+        document.getElementById('resetFieldsBtn').addEventListener('click', renderMethodInputs);
+        document.getElementById('tabLog').addEventListener('click', function () { switchTab('log'); });
+        document.getElementById('tabDxf').addEventListener('click', function () { switchTab('dxf'); });
+
+        document.getElementById('panelLog').addEventListener('click', function (ev) {
+            var target = ev.target || ev.srcElement;
+            while (target && target !== this) {
+                if (target.getAttribute && target.getAttribute('data-del-id')) {
+                    var delId = parseInt(target.getAttribute('data-del-id'), 10);
+                    if (isFin(delId)) deleteEntity(delId);
+                    return;
+                }
+                target = target.parentNode;
+            }
+        });
+
+        canvas.addEventListener('wheel', function (e) {
+            e.preventDefault();
+            var rect = canvas.getBoundingClientRect();
+            var sx = e.clientX - rect.left;
+            var sy = e.clientY - rect.top;
+            var before = toWorld(sx, sy);
+            var factor = e.deltaY < 0 ? 1.18 : 1 / 1.18;
+            view.scale = Math.max(0.001, Math.min(2000, view.scale * factor));
+            var after = toWorld(sx, sy);
+            view.cx += before.x - after.x;
+            view.cy += before.y - after.y;
+            redraw();
+        }, { passive: false });
+
+        canvas.addEventListener('mousedown', function (e) {
+            if (e.button === 0 || e.button === 1) {
+                isPanning = true;
+                panStart = { x: e.clientX, y: e.clientY, cx: view.cx, cy: view.cy };
+                canvas.style.cursor = 'grabbing';
+            }
+        });
+
+        window.addEventListener('mousemove', function (e) {
+            var rect = canvas.getBoundingClientRect();
+            if (e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom) {
+                var wPt = toWorld(e.clientX - rect.left, e.clientY - rect.top);
+                document.getElementById('cursorCoords').textContent = 'X: ' + wPt.x.toFixed(2) + '  Y: ' + wPt.y.toFixed(2);
+            }
+            if (isPanning) {
+                view.cx = panStart.cx - (e.clientX - panStart.x) / view.scale;
+                view.cy = panStart.cy + (e.clientY - panStart.y) / view.scale;
+                redraw();
+            }
+        });
+
+        window.addEventListener('mouseup', function () {
+            if (isPanning) {
+                isPanning = false;
+                canvas.style.cursor = 'crosshair';
+            }
+        });
+
+        canvas.addEventListener('dblclick', fitView);
+
+        if (typeof window.ResizeObserver !== 'undefined') {
+            try {
+                new window.ResizeObserver(function () {
+                    if (resizeCanvas()) redraw();
+                }).observe(canvasWrap);
+            } catch (e) {
+                window.addEventListener('resize', function () {
+                    if (resizeCanvas()) redraw();
+                });
+            }
+        } else {
+            window.addEventListener('resize', function () {
+                if (resizeCanvas()) redraw();
+            });
+        }
+
+        // --- BOOT ---
+        resizeCanvas();
+        initEntityDropdown();
+        updateLayerDatalist();
+        refreshAll(false);
+    } catch (err) {
+        showError(err && err.message ? err.message : String(err));
+    }
+})();
+</script>
+</body>
+</html>
